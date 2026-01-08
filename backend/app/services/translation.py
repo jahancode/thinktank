@@ -80,7 +80,11 @@ class TranslationService:
 
     def __init__(self):
         """Initialize translation clients."""
-        self.openai_client = AsyncOpenAI(api_key=settings.openai_api_key)
+        # Support OpenRouter by setting base_url
+        openai_kwargs = {"api_key": settings.openai_api_key}
+        if settings.openai_api_base:
+            openai_kwargs["base_url"] = settings.openai_api_base
+        self.openai_client = AsyncOpenAI(**openai_kwargs)
         self.anthropic_client = (
             AsyncAnthropic(api_key=settings.anthropic_api_key)
             if settings.anthropic_api_key

@@ -45,6 +45,7 @@ class Settings(BaseSettings):
 
     # AI Services
     openai_api_key: str
+    openai_api_base: Optional[str] = None  # For OpenRouter: https://openrouter.ai/api/v1
     anthropic_api_key: Optional[str] = None
 
     # AI Model Configuration
