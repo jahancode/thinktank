@@ -1,0 +1,123 @@
+"""
+Application configuration using Pydantic BaseSettings.
+Reads from environment variables with validation.
+"""
+
+from functools import lru_cache
+from typing import Optional
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings with environment variable support."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore"
+    )
+
+    # Application
+    app_name: str = "Think Tank Intelligence Platform"
+    app_version: str = "1.0.0"
+    debug: bool = False
+    environment: str = "development"
+
+    # Database
+    database_url: str
+    database_pool_size: int = 20
+    database_max_overflow: int = 40
+
+    # Redis
+    redis_url: str
+
+    # Security
+    jwt_secret_key: str
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 15
+    refresh_token_expire_days: int = 7
+
+    # OAuth
+    google_client_id: Optional[str] = None
+    google_client_secret: Optional[str] = None
+    google_redirect_uri: Optional[str] = None
+
+    # AI Services
+    openai_api_key: str
+    anthropic_api_key: Optional[str] = None
+
+    # AI Model Configuration
+    translation_model_primary: str = "gpt-4o"
+    translation_model_fallback: str = "claude-3-5-sonnet-20241022"
+    translation_model_budget: str = "gpt-4o-mini"
+
+    # AI Cost Management
+    ai_budget_warning_usd: float = 500.0
+    ai_budget_critical_usd: float = 800.0
+    ai_budget_hard_limit_usd: float = 1000.0
+
+    # Stripe
+    stripe_secret_key: str
+    stripe_webhook_secret: str
+    stripe_price_id_pro: Optional[str] = None
+    stripe_price_id_enterprise: Optional[str] = None
+
+    # Email
+    resend_api_key: Optional[str] = None
+    email_from: str = "noreply@thinktank.com"
+
+    # Telegram
+    telegram_bot_token: Optional[str] = None
+
+    # MinIO (S3-compatible storage)
+    minio_endpoint: str = "localhost:9000"
+    minio_access_key: str
+    minio_secret_key: str
+    minio_bucket: str = "thinktank"
+    minio_secure: bool = False
+
+    # Elasticsearch (optional)
+    elasticsearch_url: Optional[str] = None
+
+    # Monitoring
+    sentry_dsn: Optional[str] = None
+
+    # CORS
+    cors_origins: list[str] = ["http://localhost:3000"]
+
+    # Rate Limiting
+    rate_limit_per_minute: int = 60
+
+    # Crawler Settings
+    crawler_delay_min: int = 2
+    crawler_delay_max: int = 5
+    crawler_max_retries: int = 3
+    crawler_timeout_seconds: int = 30
+
+    # Celery
+    celery_broker_url: Optional[str] = None
+    celery_result_backend: Optional[str] = None
+
+    @property
+    def celery_broker(self) -> str:
+        """Celery broker URL (defaults to Redis if not set)."""
+        return self.celery_broker_url or self.redis_url
+
+    @property
+    def celery_backend(self) -> str:
+        """Celery result backend (defaults to Redis if not set)."""
+        return self.celery_result_backend or self.redis_url
+
+
+@lru_cache()
+def get_settings() -> Settings:
+    """
+    Get cached application settings.
+    Uses lru_cache to ensure settings are loaded only once.
+    """
+    return Settings()
+
+
+# Convenience export
+settings = get_settings()
