@@ -43,6 +43,14 @@ def _load_parsers():
         import app.crawler.parsers.rand  # noqa: F401
     except ImportError:
         pass
+    try:
+        import app.crawler.parsers.heritage  # noqa: F401
+    except ImportError:
+        pass
+    try:
+        import app.crawler.parsers.cfr  # noqa: F401
+    except ImportError:
+        pass
 
 
 # Load parsers on module import
@@ -151,6 +159,108 @@ class CrawlerManager:
                     "error": str(e),
                     "consecutive_failures": source.consecutive_failures,
                 }
+
+    @staticmethod
+    async def fetch_article_content(report_id: UUID) -> dict:
+        """
+        Re-fetch a single report's detail page to extract full content.
+
+        Given an existing report, fetches its original_url, parses the detail
+        page using the appropriate source parser, and updates content_en.
+
+        Args:
+            report_id: UUID of the report to re-fetch
+
+        Returns:
+            Dict with fetch result status
+        """
+        async with get_db() as db:
+            # Fetch report with source
+            from sqlalchemy.orm import selectinload
+
+            result = await db.execute(
+                select(Report)
+                .where(Report.id == report_id)
+                .options(selectinload(Report.source))
+            )
+            report = result.scalar_one_or_none()
+
+            if not report:
+                raise ValueError(f"Report not found: {report_id}")
+
+            if not report.original_url:
+                raise ValueError(f"Report {report_id} has no original_url")
+
+            source = report.source
+            if not source:
+                raise ValueError(f"Report {report_id} has no associated source")
+
+            # Get parser for this source
+            parser = CrawlerManager._get_parser(source)
+            if not parser:
+                raise ValueError(f"No parser registered for source '{source.slug}'")
+
+            try:
+                # Fetch the detail page
+                async with parser._get_client() as client:
+                    html = await parser._fetch_page(client, report.original_url)
+
+                if not html:
+                    return {
+                        "status": "error",
+                        "error": f"Failed to fetch page: {report.original_url}",
+                    }
+
+                # Parse the detail page
+                parsed = parser.parse_detail_page(html, report.original_url)
+                if not parsed:
+                    return {
+                        "status": "error",
+                        "error": "Parser returned no result for detail page",
+                    }
+
+                if not parsed.content or len(parsed.content) < 100:
+                    return {
+                        "status": "error",
+                        "error": "Parsed content too short or empty",
+                    }
+
+                # Update report with full content
+                from app.crawler.utils import calculate_word_count, calculate_read_time
+
+                report.content_en = parsed.content
+                report.content_type = "full"
+                report.word_count = calculate_word_count(parsed.content)
+                report.read_time_minutes = calculate_read_time(parsed.content)
+
+                # Also update summary if we got a better one
+                if parsed.summary and (not report.summary_en or len(parsed.summary) > len(report.summary_en)):
+                    report.summary_en = parsed.summary
+
+                # Reset status to pending so it can be re-translated
+                report.status = ReportStatus.PENDING
+                report.processing_error = None
+
+                await db.commit()
+
+                logger.info(
+                    f"Fetched full content for report {report_id}: "
+                    f"{report.word_count} words"
+                )
+
+                return {
+                    "status": "success",
+                    "report_id": str(report_id),
+                    "word_count": report.word_count,
+                    "content_type": "full",
+                }
+
+            except Exception as e:
+                logger.error(
+                    f"Failed to fetch content for report {report_id}: {e}",
+                    exc_info=True,
+                )
+                return {"status": "error", "error": str(e)}
 
     @staticmethod
     async def _save_results(

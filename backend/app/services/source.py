@@ -50,7 +50,7 @@ async def list_sources(
     result = await db.execute(query)
     sources = result.scalars().all()
 
-    return [
+    data = [
         {
             "id": str(source.id),
             "name": source.name,
@@ -62,9 +62,21 @@ async def list_sources(
             "country": source.country,
             "is_active": source.is_active,
             "last_crawled_at": source.last_crawled_at.isoformat() if source.last_crawled_at else None,
+            "created_at": source.created_at.isoformat(),
         }
         for source in sources
     ]
+
+    return {
+        "success": True,
+        "data": data,
+        "meta": {
+            "page": 1,
+            "per_page": len(data),
+            "total": len(data),
+            "total_pages": 1,
+        }
+    }
 
 
 async def get_source_by_id(db: AsyncSession, source_id: UUID) -> Optional[Source]:

@@ -412,6 +412,106 @@ async def save_report(
     }
 
 
+async def fetch_full_content(db: AsyncSession, report_id: str) -> dict:
+    """
+    Queue a task to re-crawl a report's detail page for full content.
+
+    Args:
+        db: Database session
+        report_id: Report UUID
+
+    Returns:
+        Dict with queue status
+
+    Raises:
+        HTTPException: If report not found or already has full content
+    """
+    result = await db.execute(
+        select(Report).where(Report.id == UUID(report_id))
+    )
+    report = result.scalar_one_or_none()
+
+    if not report:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Report not found"
+        )
+
+    if not report.original_url:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Report has no original URL to fetch from"
+        )
+
+    # Queue the fetch task
+    from app.tasks.crawler import fetch_report_content
+    fetch_report_content.delay(report_id)
+
+    logger.info(f"Queued content fetch for report {report_id}")
+
+    return {
+        "success": True,
+        "status": "queued",
+        "message": "Content fetch has been queued",
+    }
+
+
+async def request_translation(
+    db: AsyncSession, report_id: str, model: Optional[str] = None
+) -> dict:
+    """
+    Queue a translation task for a report, optionally with a specific model.
+
+    Args:
+        db: Database session
+        report_id: Report UUID
+        model: Optional model override for translation
+
+    Returns:
+        Dict with queue status
+
+    Raises:
+        HTTPException: If report not found or has no English content
+    """
+    result = await db.execute(
+        select(Report).where(Report.id == UUID(report_id))
+    )
+    report = result.scalar_one_or_none()
+
+    if not report:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Report not found"
+        )
+
+    if not report.title_en:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Report has no English content to translate"
+        )
+
+    # Reset status to pending for re-translation
+    report.status = ReportStatus.PENDING
+    report.processing_error = None
+    await db.commit()
+
+    # Queue the translation task
+    from app.tasks.translation import translate_report_task
+    translate_report_task.delay(report_id, "pro", model)
+
+    logger.info(
+        f"Queued translation for report {report_id}"
+        + (f" with model {model}" if model else "")
+    )
+
+    return {
+        "success": True,
+        "status": "queued",
+        "message": "Translation has been queued",
+        "model": model,
+    }
+
+
 async def unsave_report(db: AsyncSession, user_id: UUID, report_id: str) -> None:
     """
     Remove report from user's saved collection.

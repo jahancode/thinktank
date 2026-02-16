@@ -14,6 +14,9 @@ import {
   unsaveReport,
   getReportPdf,
   getSavedReports,
+  fetchReportContent,
+  requestTranslation,
+  getAvailableModels,
 } from '@/lib/api/reports';
 import type { ReportFilters, SearchParams, PaginatedResponse, ReportListItem } from '@/types/api';
 
@@ -180,6 +183,64 @@ export function useDownloadPdf() {
     onError: () => {
       toast.error('خطا', { description: 'دانلود PDF با مشکل مواجه شد' });
     },
+  });
+}
+
+/**
+ * Hook for fetching full content of a report (re-crawl).
+ */
+export function useFetchContent() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (reportId: string) => fetchReportContent(reportId),
+    onSuccess: (_, reportId) => {
+      toast.success('درخواست ارسال شد', {
+        description: 'دریافت متن کامل در حال انجام است. لطفا چند دقیقه صبر کنید.',
+      });
+      // Invalidate report data after a delay to pick up new content
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['report', reportId] });
+      }, 5000);
+    },
+    onError: () => {
+      toast.error('خطا', { description: 'دریافت متن کامل با مشکل مواجه شد' });
+    },
+  });
+}
+
+/**
+ * Hook for requesting (re-)translation of a report.
+ */
+export function useRequestTranslation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ reportId, model }: { reportId: string; model?: string }) =>
+      requestTranslation(reportId, model),
+    onSuccess: (_, { reportId }) => {
+      toast.success('درخواست ارسال شد', {
+        description: 'ترجمه در حال انجام است. لطفا چند دقیقه صبر کنید.',
+      });
+      // Invalidate report data after a delay to pick up translation
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['report', reportId] });
+      }, 10000);
+    },
+    onError: () => {
+      toast.error('خطا', { description: 'درخواست ترجمه با مشکل مواجه شد' });
+    },
+  });
+}
+
+/**
+ * Hook for fetching available translation models.
+ */
+export function useAvailableModels() {
+  return useQuery({
+    queryKey: ['translation-models'],
+    queryFn: () => getAvailableModels(),
+    staleTime: 60 * 60 * 1000, // 1 hour - models don't change often
   });
 }
 

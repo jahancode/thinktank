@@ -10,6 +10,7 @@ import type {
   SingleResponse,
   ReportFilters,
   SearchParams,
+  TranslationModel,
 } from '@/types/api';
 
 /**
@@ -133,6 +134,45 @@ export async function getReportPdf(
     data: { pdf_url: string; generated_at?: string };
   }>(`/reports/${reportId}/pdf`);
   return response.data;
+}
+
+/**
+ * Fetch full content for a report by re-crawling its detail page.
+ */
+export async function fetchReportContent(
+  reportId: string
+): Promise<{ success: boolean; status: string; message: string }> {
+  const response = await apiClient.post<{ success: boolean; status: string; message: string }>(
+    `/reports/${reportId}/fetch-content`
+  );
+  return response.data;
+}
+
+/**
+ * Request translation of a report, optionally with a specific model.
+ */
+export async function requestTranslation(
+  reportId: string,
+  model?: string
+): Promise<{ success: boolean; status: string; message: string; model?: string }> {
+  const response = await apiClient.post<{
+    success: boolean;
+    status: string;
+    message: string;
+    model?: string;
+  }>(`/reports/${reportId}/translate`, { model });
+  return response.data;
+}
+
+/**
+ * Get available translation models.
+ */
+export async function getAvailableModels(): Promise<TranslationModel[]> {
+  const response = await apiClient.get<{
+    success: boolean;
+    data: TranslationModel[];
+  }>('/reports/available-models');
+  return response.data.data;
 }
 
 /**

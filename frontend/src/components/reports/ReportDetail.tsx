@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -14,6 +15,8 @@ import {
   User,
   ArrowRight,
   Loader2,
+  RefreshCw,
+  Languages,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -21,16 +24,21 @@ import { Separator } from '@/components/ui/separator';
 import { BilingualText, BilingualTitle } from './BilingualText';
 import { cn } from '@/lib/utils/cn';
 import { formatDate, convertToPersianNumbers } from '@/lib/utils/date';
-import type { ReportResponse } from '@/types/api';
+import type { ReportResponse, TranslationModel } from '@/types/api';
 
 interface ReportDetailProps {
   report: ReportResponse;
   onSave?: () => void;
   onUnsave?: () => void;
   onDownloadPdf?: () => void;
+  onFetchContent?: () => void;
+  onTranslate?: (model?: string) => void;
+  availableModels?: TranslationModel[];
   isSaved?: boolean;
   isSaving?: boolean;
   isDownloading?: boolean;
+  isFetchingContent?: boolean;
+  isTranslating?: boolean;
   className?: string;
 }
 
@@ -43,11 +51,18 @@ export function ReportDetail({
   onSave,
   onUnsave,
   onDownloadPdf,
+  onFetchContent,
+  onTranslate,
+  availableModels,
   isSaved = false,
   isSaving = false,
   isDownloading = false,
+  isFetchingContent = false,
+  isTranslating = false,
   className,
 }: ReportDetailProps) {
+  const [selectedModel, setSelectedModel] = useState<string>('');
+
   const {
     title_en,
     title_fa,
@@ -247,7 +262,56 @@ export function ReportDetail({
             </a>
           </Button>
         )}
+
+        {/* Fetch Full Text Button - shown when content is not full */}
+        {onFetchContent && content_type !== 'full' && (
+          <Button
+            variant="outline"
+            onClick={onFetchContent}
+            disabled={isFetchingContent}
+            className="gap-2 border-blue-300 text-blue-700 hover:bg-blue-50"
+          >
+            {isFetchingContent ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            دریافت متن کامل
+          </Button>
+        )}
       </div>
+
+      {/* Re-translate with Model Selector */}
+      {onTranslate && availableModels && availableModels.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 mb-8">
+          <select
+            value={selectedModel}
+            onChange={(e) => setSelectedModel(e.target.value)}
+            className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            dir="ltr"
+          >
+            <option value="">مدل پیش‌فرض</option>
+            {availableModels.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}{m.free ? ' (رایگان)' : ''}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="outline"
+            onClick={() => onTranslate(selectedModel || undefined)}
+            disabled={isTranslating}
+            className="gap-2"
+          >
+            {isTranslating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Languages className="h-4 w-4" />
+            )}
+            ترجمه مجدد
+          </Button>
+        </div>
+      )}
 
       <Separator className="mb-8" />
 

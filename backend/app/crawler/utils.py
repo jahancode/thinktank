@@ -72,6 +72,18 @@ def parse_date(date_str: str, formats: Optional[list[str]] = None) -> Optional[d
     except (ValueError, TypeError):
         pass
 
+    # Handle YYYY/M/D format (no leading zeros, e.g. "2026/2/13")
+    slash_match = re.match(r"^(\d{4})/(\d{1,2})/(\d{1,2})$", date_str)
+    if slash_match:
+        try:
+            return datetime(
+                int(slash_match.group(1)),
+                int(slash_match.group(2)),
+                int(slash_match.group(3)),
+            )
+        except ValueError:
+            pass
+
     default_formats = formats or [
         "%B %d, %Y",           # January 15, 2025
         "%b %d, %Y",           # Jan 15, 2025
@@ -83,6 +95,7 @@ def parse_date(date_str: str, formats: Optional[list[str]] = None) -> Optional[d
         "%B %Y",               # January 2025
         "%d.%m.%Y",            # 15.01.2025
         "%Y-%m-%dT%H:%M:%S",   # 2025-01-15T10:30:00
+        "%Y-%m-%dT%H:%M:%SZ",  # 2025-01-15T10:30:00Z
     ]
 
     for fmt in default_formats:

@@ -20,12 +20,18 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
-# Token pricing per 1M tokens (as of late 2024)
+# Token pricing per 1M tokens
 TOKEN_PRICES = {
     "gpt-4o": {"input": 2.50, "output": 10.00},
     "gpt-4o-mini": {"input": 0.15, "output": 0.60},
     "claude-3-5-sonnet-20241022": {"input": 3.00, "output": 15.00},
+    "google/gemini-2.5-flash-lite": {"input": 0.00, "output": 0.00},  # Free via OpenRouter
+    "google/gemini-2.0-flash-001": {"input": 0.10, "output": 0.40},
+    "anthropic/claude-3.5-sonnet": {"input": 3.00, "output": 15.00},
 }
+
+# Default pricing for unknown models
+DEFAULT_TOKEN_PRICE = {"input": 1.00, "output": 3.00}
 
 
 @dataclass
@@ -97,6 +103,7 @@ class TranslationService:
         content_en: Optional[str],
         summary_en: Optional[str],
         tier: str = "pro",
+        model_override: Optional[str] = None,
     ) -> TranslationResult:
         """
         Translate a complete report from English to Persian.
@@ -106,12 +113,13 @@ class TranslationService:
             content_en: English content (may be None for summary-only)
             summary_en: English summary (optional)
             tier: Subscription tier ('free', 'pro', 'enterprise')
+            model_override: If set, use this model instead of tier-based selection
 
         Returns:
             TranslationResult with translated content and metadata
         """
-        # Select model based on tier
-        model = self._get_model_for_tier(tier)
+        # Select model: override takes priority, then tier-based
+        model = model_override if model_override else self._get_model_for_tier(tier)
 
         total_input_tokens = 0
         total_output_tokens = 0
@@ -287,12 +295,13 @@ class TranslationService:
 
         for attempt in range(self.MAX_RETRIES):
             try:
-                if model.startswith("gpt"):
-                    return await self._translate_with_openai(prompt, model)
-                elif model.startswith("claude"):
+                # Route to Anthropic only for direct Claude API calls
+                # (not via OpenRouter which uses the OpenAI-compatible endpoint)
+                if model.startswith("claude") and self.anthropic_client and not settings.openai_api_base:
                     return await self._translate_with_claude(prompt, model)
                 else:
-                    raise ValueError(f"Unknown model: {model}")
+                    # Route through OpenAI client (works with OpenRouter and any provider)
+                    return await self._translate_with_openai(prompt, model)
 
             except Exception as e:
                 if attempt == self.MAX_RETRIES - 1:
@@ -484,7 +493,7 @@ Output ONLY the translated Persian text, nothing else."""
         output_tokens: int
     ) -> Decimal:
         """Calculate the cost of a translation in USD."""
-        prices = TOKEN_PRICES.get(model, TOKEN_PRICES["gpt-4o"])
+        prices = TOKEN_PRICES.get(model, DEFAULT_TOKEN_PRICE)
 
         input_cost = (input_tokens / 1_000_000) * prices["input"]
         output_cost = (output_tokens / 1_000_000) * prices["output"]

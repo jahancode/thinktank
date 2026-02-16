@@ -24,6 +24,9 @@ def run_async(coro):
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
+        # Dispose existing engine connections to avoid event loop conflicts
+        from app.database import engine
+        loop.run_until_complete(engine.dispose())
         return loop.run_until_complete(coro)
     finally:
         loop.close()
@@ -37,21 +40,22 @@ def run_async(coro):
     retry_backoff=True,
     retry_backoff_max=3600,
 )
-def translate_report_task(self, report_id: str, tier: str = "pro") -> dict:
+def translate_report_task(self, report_id: str, tier: str = "pro", model: str = None) -> dict:
     """
     Translate a single report from English to Persian.
 
     Args:
         report_id: UUID of the report to translate
         tier: Subscription tier for model selection
+        model: Optional model override (e.g. "google/gemini-2.5-flash-lite")
 
     Returns:
         Dict with translation result and metadata
     """
-    logger.info(f"Starting translation for report {report_id}")
+    logger.info(f"Starting translation for report {report_id}" + (f" with model {model}" if model else ""))
 
     try:
-        result = run_async(_translate_report(report_id, tier))
+        result = run_async(_translate_report(report_id, tier, model))
         return result
     except Exception as e:
         logger.error(f"Translation task failed for report {report_id}: {e}")
@@ -60,7 +64,7 @@ def translate_report_task(self, report_id: str, tier: str = "pro") -> dict:
         raise
 
 
-async def _translate_report(report_id: str, tier: str) -> dict:
+async def _translate_report(report_id: str, tier: str, model_override: str = None) -> dict:
     """
     Internal async function to translate a report.
     """
@@ -89,6 +93,7 @@ async def _translate_report(report_id: str, tier: str) -> dict:
             content_en=report.content_en,
             summary_en=report.summary_en,
             tier=tier,
+            model_override=model_override,
         )
 
         if not translation_result.success:

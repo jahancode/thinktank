@@ -9,6 +9,9 @@ import {
   useUnsaveReport,
   useSavedReports,
   useDownloadPdf,
+  useFetchContent,
+  useRequestTranslation,
+  useAvailableModels,
   flattenReportPages,
 } from '@/lib/hooks/useReports';
 
@@ -34,12 +37,19 @@ export default function ReportDetailPage() {
   const saveReportMutation = useSaveReport();
   const unsaveReportMutation = useUnsaveReport();
   const downloadPdfMutation = useDownloadPdf();
+  const fetchContentMutation = useFetchContent();
+  const translateMutation = useRequestTranslation();
+
+  // Available models query
+  const { data: availableModels } = useAvailableModels();
 
   // Check if operations are in progress
   const isSaving =
     (saveReportMutation.isPending && saveReportMutation.variables?.reportId === reportId) ||
     (unsaveReportMutation.isPending && unsaveReportMutation.variables === reportId);
   const isDownloading = downloadPdfMutation.isPending;
+  const isFetchingContent = fetchContentMutation.isPending;
+  const isTranslating = translateMutation.isPending;
 
   // Handlers
   const handleSave = () => {
@@ -52,6 +62,14 @@ export default function ReportDetailPage() {
 
   const handleDownloadPdf = () => {
     downloadPdfMutation.mutate(reportId);
+  };
+
+  const handleFetchContent = () => {
+    fetchContentMutation.mutate(reportId);
+  };
+
+  const handleTranslate = (model?: string) => {
+    translateMutation.mutate({ reportId, model });
   };
 
   // Loading state
@@ -99,9 +117,14 @@ export default function ReportDetailPage() {
         onSave={handleSave}
         onUnsave={handleUnsave}
         onDownloadPdf={report.status === 'translated' ? handleDownloadPdf : undefined}
+        onFetchContent={handleFetchContent}
+        onTranslate={handleTranslate}
+        availableModels={availableModels}
         isSaved={isSaved}
         isSaving={isSaving}
         isDownloading={isDownloading}
+        isFetchingContent={isFetchingContent}
+        isTranslating={isTranslating}
       />
     </div>
   );

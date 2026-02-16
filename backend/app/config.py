@@ -90,6 +90,16 @@ class Settings(BaseSettings):
     # Rate Limiting
     rate_limit_per_minute: int = 60
 
+    # Available translation models (for user selection via OpenRouter)
+    available_translation_models: list[dict] = [
+        {"id": "google/gemini-2.5-flash-lite", "name": "Gemini 2.5 Flash Lite", "free": True},
+        {"id": "google/gemini-2.5-flash", "name": "Gemini 2.5 Flash", "free": False},
+        {"id": "google/gemini-2.0-flash-001", "name": "Gemini 2.0 Flash", "free": False},
+        {"id": "anthropic/claude-3.5-sonnet", "name": "Claude 3.5 Sonnet", "free": False},
+        {"id": "openai/gpt-4o-mini", "name": "GPT-4o Mini", "free": False},
+        {"id": "openai/gpt-4o", "name": "GPT-4o", "free": False},
+    ]
+
     # Crawler Settings
     crawler_delay_min: int = 2
     crawler_delay_max: int = 5

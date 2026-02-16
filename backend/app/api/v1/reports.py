@@ -1,11 +1,14 @@
 """
-Report endpoints: list, retrieve, search, save, download PDF.
+Report endpoints: list, retrieve, search, save, download PDF,
+fetch full content, translate with model selection.
 """
 
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db_session
 from app.dependencies import get_current_user, get_optional_user
 from app.models.user import User
@@ -15,6 +18,11 @@ from app.services import report as report_service
 
 
 router = APIRouter()
+
+
+class TranslateRequest(BaseModel):
+    """Request body for translation endpoint."""
+    model: Optional[str] = None
 
 
 @router.get("", response_model=ReportListResponse)
@@ -95,6 +103,45 @@ async def get_recommended_reports(
     return await report_service.get_recommended_reports(
         db, current_user.id, limit
     )
+
+
+@router.get("/available-models")
+async def get_available_models():
+    """
+    Get list of available translation models.
+    No authentication required.
+    """
+    return {
+        "success": True,
+        "data": settings.available_translation_models,
+    }
+
+
+@router.post("/{report_id}/fetch-content")
+async def fetch_report_content(
+    report_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """
+    Trigger re-crawl of a report's detail page to fetch full content.
+    Returns immediately with queued status.
+    """
+    return await report_service.fetch_full_content(db, report_id)
+
+
+@router.post("/{report_id}/translate")
+async def translate_report(
+    report_id: str,
+    body: TranslateRequest = TranslateRequest(),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """
+    Queue translation of a report, optionally with a specific model.
+    Returns immediately with queued status.
+    """
+    return await report_service.request_translation(db, report_id, body.model)
 
 
 @router.get("/{report_id}", response_model=ReportDetailResponse)

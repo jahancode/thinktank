@@ -87,6 +87,13 @@ export interface ReportResponse extends ReportListItem {
   updated_at?: string;
 }
 
+// Translation model
+export interface TranslationModel {
+  id: string;
+  name: string;
+  free: boolean;
+}
+
 // Pagination
 export interface PaginationMeta {
   page: number;
