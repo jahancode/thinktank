@@ -140,13 +140,16 @@ class RANDParser(BaseCrawler):
                 pass
 
         # Content - extract from detail page body
+        # RAND has two main layouts:
+        # 1. Commentaries/blogs: full HTML content in div.body-text
+        # 2. Research reports/perspectives: abstract only in div.abstract.product-page-abstract
+        #    (full text is in a downloadable PDF)
         content = None
         for selector in [
-            "div.product-page-content",
-            "div.body-text",
-            "div.article-text",
-            "div.main-content",
-            "div.report-content",
+            "div.body-text",                        # Commentaries with full HTML content
+            "div.abstract.product-page-abstract",   # Research report abstracts
+            "div.product-main",                     # Fallback: main product area
+            "div.constrain-width",                  # Alternative layout
         ]:
             content_el = soup.select_one(selector)
             if content_el:
@@ -156,7 +159,7 @@ class RANDParser(BaseCrawler):
 
         # Summary from HTML elements
         summary = None
-        summary_el = soup.select_one("div.short-abstract, div.print-abstract, div.abstract")
+        summary_el = soup.select_one("div.abstract.product-page-abstract, div.abstract, div.short-abstract")
         if summary_el:
             summary = extract_text(summary_el)
         if not summary:
