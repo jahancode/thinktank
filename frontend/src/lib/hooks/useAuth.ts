@@ -10,27 +10,33 @@ export function useAuth() {
   const queryClient = useQueryClient();
   const { user, isAuthenticated, isLoading, setUser, setLoading, logout: storeLogout } = useAuthStore();
 
-  // Check auth state on mount
-  useEffect(() => {
-    // If no token exists, we're done loading
-    if (!authApi.isAuthenticated()) {
-      setLoading(false);
-    }
-  }, [setLoading]);
-
   // Fetch current user on mount if authenticated
-  const { refetch } = useQuery({
+  const { data, refetch, isError } = useQuery({
     queryKey: ['currentUser'],
     queryFn: authApi.getCurrentUser,
     enabled: authApi.isAuthenticated() && !user,
     retry: false,
-    onSuccess: (data) => {
-      setUser(data);
-    },
-    onError: () => {
-      storeLogout();
-    },
   });
+
+  // Handle query success/error via useEffect (v5 removed onSuccess/onError from useQuery)
+  useEffect(() => {
+    if (data) {
+      setUser(data);
+    }
+  }, [data, setUser]);
+
+  useEffect(() => {
+    if (isError) {
+      storeLogout();
+    }
+  }, [isError, storeLogout]);
+
+  // If no token exists, we're done loading
+  useEffect(() => {
+    if (!authApi.isAuthenticated()) {
+      setLoading(false);
+    }
+  }, [setLoading]);
 
   // Login mutation
   const loginMutation = useMutation({
@@ -39,7 +45,7 @@ export function useAuth() {
       const { data } = await refetch();
       if (data) {
         toast.success('خوش آمدید!', { description: 'ورود با موفقیت انجام شد' });
-        router.push('/');
+        router.push('/dashboard');
       }
     },
     onError: (error: any) => {
@@ -58,7 +64,7 @@ export function useAuth() {
         toast.success('حساب کاربری ایجاد شد!', {
           description: 'ثبت‌نام با موفقیت انجام شد',
         });
-        router.push('/');
+        router.push('/dashboard');
       }
     },
     onError: (error: any) => {

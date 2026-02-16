@@ -55,25 +55,25 @@ export function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/settings" className="cursor-pointer">
+          <Link href="/dashboard/settings" className="cursor-pointer">
             <User className="ml-2 h-4 w-4" />
             <span>پروفایل</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href="/settings/interests" className="cursor-pointer">
+          <Link href="/dashboard/settings" className="cursor-pointer">
             <Settings className="ml-2 h-4 w-4" />
             <span>تنظیمات</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href="/settings/subscription" className="cursor-pointer">
+          <Link href="/dashboard/settings" className="cursor-pointer">
             <CreditCard className="ml-2 h-4 w-4" />
             <span>اشتراک</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href="/alerts" className="cursor-pointer">
+          <Link href="/dashboard/alerts" className="cursor-pointer">
             <Bell className="ml-2 h-4 w-4" />
             <span>هشدارها</span>
           </Link>

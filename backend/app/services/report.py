@@ -84,6 +84,9 @@ async def list_reports(
     offset = (page - 1) * per_page
     query = query.offset(offset).limit(per_page)
 
+    # Eagerly load source relationship
+    query = query.options(selectinload(Report.source))
+
     # Execute query
     result = await db.execute(query)
     reports = result.scalars().all()
@@ -254,9 +257,9 @@ async def get_report(
     Raises:
         HTTPException: If report not found or quota exceeded
     """
-    # Find report
+    # Find report with source eagerly loaded
     result = await db.execute(
-        select(Report).where(Report.id == UUID(report_id))
+        select(Report).where(Report.id == UUID(report_id)).options(selectinload(Report.source))
     )
     report = result.scalar_one_or_none()
 

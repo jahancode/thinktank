@@ -118,6 +118,9 @@ class Report(Base):
     save_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     share_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
+    # Relationships
+    source = relationship("Source", lazy="select")
+
     # Search optimization (PostgreSQL full-text search)
     search_vector: Mapped[Optional[str]] = mapped_column(TSVECTOR)
 

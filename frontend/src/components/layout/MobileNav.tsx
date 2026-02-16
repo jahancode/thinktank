@@ -10,9 +10,9 @@ import { Sidebar } from './Sidebar';
 
 const mobileNav = [
   { name: 'خانه', href: '/dashboard', icon: Home },
-  { name: 'گزارش‌ها', href: '/reports', icon: FileText },
-  { name: 'جستجو', href: '/search', icon: Search },
-  { name: 'ذخیره', href: '/saved', icon: BookmarkIcon },
+  { name: 'گزارش‌ها', href: '/dashboard/reports', icon: FileText },
+  { name: 'جستجو', href: '/dashboard/reports?search=true', icon: Search },
+  { name: 'ذخیره', href: '/dashboard/saved', icon: BookmarkIcon },
 ];
 
 interface MobileNavProps {

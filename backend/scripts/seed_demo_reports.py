@@ -22,7 +22,12 @@ from app.models.user import User, UserRole, SubscriptionTier, SubscriptionStatus
 from app.models.report import Report, ReportStatus
 from app.models.source import Source
 from app.models.tag import Tag, ReportTag
-from app.services.auth import hash_password
+import bcrypt
+
+
+def hash_password(password: str) -> str:
+    """Hash password using bcrypt directly (avoids passlib version issues)."""
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
 # ── Demo reports data ──────────────────────────────────────────────────

@@ -19,6 +19,9 @@ export interface UserResponse {
   digest_frequency: 'realtime' | 'daily' | 'weekly' | 'none';
   is_verified: boolean;
   created_at: string;
+  reports_viewed_this_month?: number;
+  pdfs_downloaded_this_month?: number;
+  quota_reset_at?: string;
 }
 
 // Source types

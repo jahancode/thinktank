@@ -9,8 +9,8 @@ import {
   BookmarkIcon,
   Bell,
   Globe,
-  Settings,
   TrendingUp,
+  Settings,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import { Separator } from '@/components/ui/separator';
@@ -18,18 +18,16 @@ import { Badge } from '@/components/ui/badge';
 
 const navigation = [
   { name: 'داشبورد', href: '/dashboard', icon: Home },
-  { name: 'گزارش‌ها', href: '/reports', icon: FileText },
-  { name: 'جستجو', href: '/search', icon: Search },
-  { name: 'ذخیره‌شده‌ها', href: '/saved', icon: BookmarkIcon },
-  { name: 'هشدارها', href: '/alerts', icon: Bell, badge: 2 },
+  { name: 'گزارش‌ها', href: '/dashboard/reports', icon: FileText },
+  { name: 'ذخیره‌شده‌ها', href: '/dashboard/saved', icon: BookmarkIcon },
+  { name: 'هشدارها', href: '/dashboard/alerts', icon: Bell },
 ];
 
 const categories = [
-  { name: 'منابع', href: '/sources', icon: Globe },
-  { name: 'پرطرفدارها', href: '/trending', icon: TrendingUp },
+  { name: 'منابع', href: '/dashboard/sources', icon: Globe },
 ];
 
-const bottom = [{ name: 'تنظیمات', href: '/settings', icon: Settings }];
+const bottom = [{ name: 'تنظیمات', href: '/dashboard/settings', icon: Settings }];
 
 interface SidebarProps {
   className?: string;
@@ -60,11 +58,6 @@ export function Sidebar({ className }: SidebarProps) {
                   <item.icon className={cn('h-5 w-5', isActive ? 'text-primary' : 'text-gray-500')} />
                   <span>{item.name}</span>
                 </div>
-                {item.badge && (
-                  <Badge variant="secondary" className="h-5 min-w-[20px] px-1">
-                    {item.badge}
-                  </Badge>
-                )}
               </Link>
             );
           })}

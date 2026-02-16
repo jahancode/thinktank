@@ -14,13 +14,6 @@ const nextConfig = {
     optimizePackageImports: ['lucide-react', '@radix-ui/react-icons'],
   },
 
-  // i18n configuration for RTL
-  i18n: {
-    locales: ['en', 'fa'],
-    defaultLocale: 'fa',
-    localeDetection: true,
-  },
-
   // Headers for security
   async headers() {
     return [

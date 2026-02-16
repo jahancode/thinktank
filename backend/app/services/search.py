@@ -98,6 +98,10 @@ class SearchService:
         offset = (page - 1) * per_page
         search_stmt = search_stmt.offset(offset).limit(per_page)
 
+        # Eagerly load source relationship
+        from sqlalchemy.orm import selectinload
+        search_stmt = search_stmt.options(selectinload(Report.source))
+
         # Execute
         result = await db.execute(search_stmt)
         reports = result.scalars().all()

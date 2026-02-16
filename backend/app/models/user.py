@@ -72,19 +72,34 @@ class User(Base):
     full_name: Mapped[Optional[str]] = mapped_column(String(255))
     avatar_url: Mapped[Optional[str]] = mapped_column(String)
     role: Mapped[UserRole] = mapped_column(
-        SQLEnum(UserRole, name="user_role"),
+        SQLEnum(
+            UserRole,
+            name="user_role",
+            values_callable=lambda x: [e.value for e in x],
+            create_type=False,
+        ),
         default=UserRole.USER,
         nullable=False,
     )
 
     # Subscription
     subscription_tier: Mapped[SubscriptionTier] = mapped_column(
-        SQLEnum(SubscriptionTier, name="subscription_tier"),
+        SQLEnum(
+            SubscriptionTier,
+            name="subscription_tier",
+            values_callable=lambda x: [e.value for e in x],
+            create_type=False,
+        ),
         default=SubscriptionTier.FREE,
         nullable=False,
     )
     subscription_status: Mapped[SubscriptionStatus] = mapped_column(
-        SQLEnum(SubscriptionStatus, name="subscription_status"),
+        SQLEnum(
+            SubscriptionStatus,
+            name="subscription_status",
+            values_callable=lambda x: [e.value for e in x],
+            create_type=False,
+        ),
         default=SubscriptionStatus.ACTIVE,
         nullable=False,
     )
@@ -96,7 +111,12 @@ class User(Base):
     # Preferences
     preferred_language: Mapped[str] = mapped_column(String(10), default="fa")
     digest_frequency: Mapped[DigestFrequency] = mapped_column(
-        SQLEnum(DigestFrequency, name="digest_frequency"),
+        SQLEnum(
+            DigestFrequency,
+            name="digest_frequency",
+            values_callable=lambda x: [e.value for e in x],
+            create_type=False,
+        ),
         default=DigestFrequency.DAILY,
         nullable=False,
     )

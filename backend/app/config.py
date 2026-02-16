@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     sentry_dsn: Optional[str] = None
 
     # CORS
-    cors_origins: list[str] = ["http://localhost:3000"]
+    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:3001", "http://localhost:3002"]
 
     # Rate Limiting
     rate_limit_per_minute: int = 60

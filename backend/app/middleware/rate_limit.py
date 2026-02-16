@@ -35,6 +35,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next) -> Response:
+        # Skip rate limiting for CORS preflight requests
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
         # Skip rate limiting for exempt paths
         path = request.url.path
         if path in EXEMPT_PATHS:

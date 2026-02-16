@@ -4,6 +4,7 @@ User-related Pydantic schemas.
 
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 
@@ -39,7 +40,7 @@ class UserResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: UUID
     email: str
     full_name: Optional[str]
     avatar_url: Optional[str]
@@ -50,6 +51,9 @@ class UserResponse(BaseModel):
     digest_frequency: str
     is_verified: bool
     created_at: datetime
+    reports_viewed_this_month: int = 0
+    pdfs_downloaded_this_month: int = 0
+    quota_reset_at: Optional[datetime] = None
 
 
 class TokenResponse(BaseModel):
