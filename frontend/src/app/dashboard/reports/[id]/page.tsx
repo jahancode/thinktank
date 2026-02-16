@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { notFound } from 'next/navigation';
 import { ReportDetail, ReportDetailSkeleton } from '@/components/reports/ReportDetail';
@@ -23,8 +24,36 @@ export default function ReportDetailPage() {
   const params = useParams();
   const reportId = params.id as string;
 
+  // Track async operations that outlast the API call
+  const [waitingForContent, setWaitingForContent] = useState(false);
+  const [waitingForTranslation, setWaitingForTranslation] = useState(false);
+  const prevWordCount = useRef<number | null>(null);
+  const prevStatus = useRef<string | null>(null);
+
   // Fetch report data
   const { data: report, isLoading, isError, error } = useReport(reportId);
+
+  // Clear waiting states when the report data actually changes
+  useEffect(() => {
+    if (!report) return;
+
+    // Content fetch completed: word count changed
+    if (waitingForContent && prevWordCount.current !== null) {
+      if ((report.word_count || 0) > prevWordCount.current) {
+        setWaitingForContent(false);
+      }
+    }
+
+    // Translation completed: status changed back to translated
+    if (waitingForTranslation && prevStatus.current !== null) {
+      if (report.status === 'translated') {
+        setWaitingForTranslation(false);
+      }
+    }
+
+    prevWordCount.current = report.word_count || 0;
+    prevStatus.current = report.status;
+  }, [report, waitingForContent, waitingForTranslation]);
 
   // Saved reports for checking if current report is saved
   const savedReportsQuery = useSavedReports();
@@ -48,8 +77,8 @@ export default function ReportDetailPage() {
     (saveReportMutation.isPending && saveReportMutation.variables?.reportId === reportId) ||
     (unsaveReportMutation.isPending && unsaveReportMutation.variables === reportId);
   const isDownloading = downloadPdfMutation.isPending;
-  const isFetchingContent = fetchContentMutation.isPending;
-  const isTranslating = translateMutation.isPending;
+  const isFetchingContent = fetchContentMutation.isPending || waitingForContent;
+  const isTranslating = translateMutation.isPending || waitingForTranslation;
 
   // Handlers
   const handleSave = () => {
@@ -65,10 +94,14 @@ export default function ReportDetailPage() {
   };
 
   const handleFetchContent = () => {
+    prevWordCount.current = report?.word_count || 0;
+    setWaitingForContent(true);
     fetchContentMutation.mutate(reportId);
   };
 
   const handleTranslate = (model?: string) => {
+    prevStatus.current = report?.status || null;
+    setWaitingForTranslation(true);
     translateMutation.mutate({ reportId, model });
   };
 

@@ -177,7 +177,8 @@ export function BilingualTitle({
 }
 
 /**
- * Format content text with proper paragraphs and line breaks.
+ * Format content text with proper paragraphs, line breaks, and inline images.
+ * Supports markdown-style images: ![alt](src)
  */
 function formatContent(text: string): string {
   if (!text) return '';
@@ -187,8 +188,18 @@ function formatContent(text: string): string {
 
   return paragraphs
     .map((p) => {
+      const trimmed = p.trim();
+
+      // Check if this paragraph is a markdown image: ![alt](src)
+      const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (imgMatch) {
+        const alt = imgMatch[1];
+        const src = imgMatch[2];
+        return `<figure class="my-6"><img src="${src}" alt="${alt}" class="rounded-lg max-w-full h-auto mx-auto" loading="lazy" />${alt ? `<figcaption class="text-center text-sm text-muted-foreground mt-2">${alt}</figcaption>` : ''}</figure>`;
+      }
+
       // Convert single newlines to <br>
-      const withBreaks = p.replace(/\n/g, '<br>');
+      const withBreaks = trimmed.replace(/\n/g, '<br>');
       return `<p>${withBreaks}</p>`;
     })
     .join('\n');

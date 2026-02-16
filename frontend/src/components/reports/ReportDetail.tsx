@@ -313,6 +313,24 @@ export function ReportDetail({
         </div>
       )}
 
+      {/* Processing Status Banner */}
+      {(status === 'pending' || status === 'processing' || isFetchingContent || isTranslating) && (
+        <div className="flex items-center gap-3 p-4 mb-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-800">
+          <Loader2 className="h-5 w-5 animate-spin flex-shrink-0" />
+          <div>
+            <p className="font-medium font-vazir">
+              {isFetchingContent ? 'در حال دریافت متن کامل...' :
+               isTranslating ? 'در حال ترجمه...' :
+               status === 'processing' ? 'در حال پردازش...' :
+               'در انتظار پردازش...'}
+            </p>
+            <p className="text-sm text-blue-600">
+              این صفحه به‌صورت خودکار به‌روز می‌شود.
+            </p>
+          </div>
+        </div>
+      )}
+
       <Separator className="mb-8" />
 
       {/* Summary */}

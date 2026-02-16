@@ -112,26 +112,44 @@ class BrookingsParser(BaseCrawler):
             if meta_desc:
                 summary = meta_desc.get("content", "")
 
-        # Content - try multiple selectors for the article body
+        # Content - Brookings uses multiple div.byo-block.wysiwyg-block elements
+        # for article content. We must select ALL of them and combine.
         content = None
-        for selector in [
-            "div.byo-block",
-            "div.post-body",
-            "div.article-body",
-            "article.post-content",
-            "div.entry-content",
-            "div.report-content",
-            "main article",
-        ]:
-            content_el = soup.select_one(selector)
-            if content_el:
-                content = extract_content(content_el)
-                if content and len(content) > 100:
-                    break
 
-        # If no content found via selectors, try to extract from main content area
-        if not content or len(content) < 100:
-            # Remove nav, header, footer, sidebar, script, style
+        # Strategy 1: Combine all wysiwyg-block elements (main Brookings pattern)
+        wysiwyg_blocks = soup.select("div.byo-block.wysiwyg-block.wysiwyg")
+        if not wysiwyg_blocks:
+            wysiwyg_blocks = soup.select("div.byo-block.wysiwyg-block")
+        if wysiwyg_blocks:
+            parts = []
+            for block in wysiwyg_blocks:
+                part = extract_content(block)
+                if part and len(part) > 50:
+                    parts.append(part)
+            if parts:
+                content = "\n\n".join(parts)
+
+        # Strategy 2: Try single-element selectors
+        if not content or len(content) < 200:
+            for selector in [
+                "div.article-content",
+                "div.post-body",
+                "div.article-body",
+                "article.post-content",
+                "div.entry-content",
+                "div.report-content",
+                "main article",
+            ]:
+                content_el = soup.select_one(selector)
+                if content_el:
+                    candidate = extract_content(content_el)
+                    if candidate and len(candidate) > len(content or ""):
+                        content = candidate
+                        if len(content) > 500:
+                            break
+
+        # Strategy 3: Fallback to stripping nav/footer from main
+        if not content or len(content) < 200:
             main = soup.find("main") or soup.find("article") or soup.find("body")
             if main:
                 for tag in main.find_all(

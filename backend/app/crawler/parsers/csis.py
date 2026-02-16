@@ -113,9 +113,11 @@ class CSISParser(BaseCrawler):
         if not title:
             return None
 
-        # Content - CSIS Drupal content area
+        # Content - CSIS uses different layouts depending on content type
         content = None
         for selector in [
+            "div.column--second.js-toc-content",
+            "div.report--layout-body div.column--second",
             "div.node__content div.field--name-body",
             "div.node__content",
             "article.node--full div.field--name-body",
@@ -126,7 +128,7 @@ class CSISParser(BaseCrawler):
             content_el = soup.select_one(selector)
             if content_el:
                 content = extract_content(content_el)
-                if content and len(content) > 100:
+                if content and len(content) > 200:
                     break
 
         # Summary - subtitle or intro

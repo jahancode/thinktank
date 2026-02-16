@@ -32,21 +32,58 @@ def extract_text(element: Optional[Tag]) -> str:
 
 def extract_content(element: Optional[Tag]) -> str:
     """
-    Extract content preserving paragraph structure.
+    Extract content preserving paragraph structure and inline images.
     Converts <p> tags to double-newline separated text.
+    Images are preserved as markdown: ![alt](src)
     """
     if element is None:
         return ""
 
-    # Remove unwanted nested elements
-    for tag in element.find_all(["script", "style", "nav", "aside", "figure"]):
+    # Remove unwanted nested elements (but NOT figure/img)
+    for tag in element.find_all(["script", "style", "nav", "aside"]):
         tag.decompose()
 
+    # Walk through content elements in document order
     paragraphs = []
-    for p in element.find_all(["p", "h2", "h3", "h4", "blockquote"]):
-        text = p.get_text(separator=" ", strip=True)
-        if text and len(text) > 10:
-            paragraphs.append(text)
+    seen_images = set()
+
+    for child in element.descendants:
+        if not isinstance(child, Tag):
+            continue
+
+        # Handle images (both standalone and in <figure>)
+        if child.name == "img":
+            src = child.get("src") or child.get("data-src") or ""
+            if not src or src in seen_images:
+                continue
+            # Skip tiny icons, avatars, tracking pixels
+            width = child.get("width", "")
+            if width and str(width).isdigit() and int(width) < 100:
+                continue
+            seen_images.add(src)
+            alt = child.get("alt", "").strip()
+            # Check for figcaption in parent figure
+            parent = child.parent
+            if parent and parent.name == "figure":
+                caption_el = parent.find("figcaption")
+                if caption_el:
+                    alt = caption_el.get_text(strip=True) or alt
+            if src:
+                paragraphs.append(f"![{alt}]({src})")
+            continue
+
+        # Skip elements we already processed via their children
+        if child.name == "figure":
+            continue
+
+        # Handle text elements
+        if child.name in ("p", "h2", "h3", "h4", "blockquote", "li"):
+            # Skip if this element is inside another tracked element
+            if child.find_parent(["p", "h2", "h3", "h4", "blockquote"]):
+                continue
+            text = child.get_text(separator=" ", strip=True)
+            if text and len(text) > 10:
+                paragraphs.append(text)
 
     if paragraphs:
         return "\n\n".join(paragraphs)

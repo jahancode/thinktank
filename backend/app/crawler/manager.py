@@ -228,9 +228,20 @@ class CrawlerManager:
                 # Update report with full content
                 from app.crawler.utils import calculate_word_count, calculate_read_time
 
+                new_word_count = calculate_word_count(parsed.content)
+
+                # Only accept if we got substantially more content
+                if new_word_count and new_word_count <= (report.word_count or 0):
+                    return {
+                        "status": "no_improvement",
+                        "error": f"Re-crawl got {new_word_count} words, not better than existing {report.word_count}",
+                    }
+
                 report.content_en = parsed.content
-                report.content_type = "full"
-                report.word_count = calculate_word_count(parsed.content)
+                report.content_type = parsed.content_type or (
+                    "full" if new_word_count and new_word_count > 200 else "summary"
+                )
+                report.word_count = new_word_count
                 report.read_time_minutes = calculate_read_time(parsed.content)
 
                 # Also update summary if we got a better one
@@ -252,7 +263,7 @@ class CrawlerManager:
                     "status": "success",
                     "report_id": str(report_id),
                     "word_count": report.word_count,
-                    "content_type": "full",
+                    "content_type": report.content_type,
                 }
 
             except Exception as e:

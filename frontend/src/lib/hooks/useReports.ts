@@ -187,6 +187,23 @@ export function useDownloadPdf() {
 }
 
 /**
+ * Start polling a report's data until its status or content changes.
+ */
+function pollReport(queryClient: ReturnType<typeof useQueryClient>, reportId: string, maxAttempts = 30) {
+  let attempt = 0;
+  const interval = setInterval(() => {
+    attempt++;
+    queryClient.invalidateQueries({ queryKey: ['report', reportId] });
+    if (attempt >= maxAttempts) {
+      clearInterval(interval);
+    }
+  }, 5000); // Poll every 5 seconds
+
+  // Return cleanup function
+  return () => clearInterval(interval);
+}
+
+/**
  * Hook for fetching full content of a report (re-crawl).
  */
 export function useFetchContent() {
@@ -196,12 +213,11 @@ export function useFetchContent() {
     mutationFn: (reportId: string) => fetchReportContent(reportId),
     onSuccess: (_, reportId) => {
       toast.success('درخواست ارسال شد', {
-        description: 'دریافت متن کامل در حال انجام است. لطفا چند دقیقه صبر کنید.',
+        description: 'دریافت متن کامل در حال انجام است...',
+        duration: 10000,
       });
-      // Invalidate report data after a delay to pick up new content
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: ['report', reportId] });
-      }, 5000);
+      // Poll report data every 5s until content changes (up to 2.5 min)
+      pollReport(queryClient, reportId, 30);
     },
     onError: () => {
       toast.error('خطا', { description: 'دریافت متن کامل با مشکل مواجه شد' });
@@ -220,12 +236,11 @@ export function useRequestTranslation() {
       requestTranslation(reportId, model),
     onSuccess: (_, { reportId }) => {
       toast.success('درخواست ارسال شد', {
-        description: 'ترجمه در حال انجام است. لطفا چند دقیقه صبر کنید.',
+        description: 'ترجمه در حال انجام است...',
+        duration: 10000,
       });
-      // Invalidate report data after a delay to pick up translation
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: ['report', reportId] });
-      }, 10000);
+      // Poll report data every 5s until translation completes (up to 5 min)
+      pollReport(queryClient, reportId, 60);
     },
     onError: () => {
       toast.error('خطا', { description: 'درخواست ترجمه با مشکل مواجه شد' });
