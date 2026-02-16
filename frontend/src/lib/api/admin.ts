@@ -25,12 +25,20 @@ export interface CrawlerSource {
   id: string;
   name: string;
   slug: string;
+  base_url: string;
   category: string | null;
   is_active: boolean;
+  has_parser: boolean;
   last_crawled_at: string | null;
   last_success_at: string | null;
   consecutive_failures: number;
   report_count: number;
+  full_count: number;
+  summary_count: number;
+  translated_count: number;
+  pending_count: number;
+  failed_count: number;
+  avg_word_count: number;
 }
 
 export interface AiCosts {

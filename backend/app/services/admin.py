@@ -161,36 +161,87 @@ async def list_users(
 
 
 async def get_crawler_status(db: AsyncSession) -> dict:
-    """Get status of all crawlers/sources."""
+    """Get detailed status of all crawlers/sources with report breakdowns."""
     result = await db.execute(
         select(Source).order_by(Source.name)
     )
     sources = result.scalars().all()
 
-    # Count reports per source
-    report_counts = {}
+    # Gather detailed report stats per source in a single query
+    source_stats = {}
     for source in sources:
-        count_result = await db.execute(
+        stats = {}
+        # Total count
+        stats["total"] = (await db.execute(
             select(func.count()).select_from(Report).where(
                 Report.source_id == source.id
             )
-        )
-        report_counts[source.id] = count_result.scalar() or 0
+        )).scalar() or 0
 
-    data = [
-        {
+        # Content type breakdown
+        stats["full_count"] = (await db.execute(
+            select(func.count()).select_from(Report).where(
+                and_(Report.source_id == source.id, Report.content_type == "full")
+            )
+        )).scalar() or 0
+        stats["summary_count"] = stats["total"] - stats["full_count"]
+
+        # Status breakdown
+        stats["translated"] = (await db.execute(
+            select(func.count()).select_from(Report).where(
+                and_(Report.source_id == source.id, Report.status == ReportStatus.TRANSLATED)
+            )
+        )).scalar() or 0
+        stats["pending"] = (await db.execute(
+            select(func.count()).select_from(Report).where(
+                and_(Report.source_id == source.id, Report.status == ReportStatus.PENDING)
+            )
+        )).scalar() or 0
+        stats["failed"] = (await db.execute(
+            select(func.count()).select_from(Report).where(
+                and_(Report.source_id == source.id, Report.status == ReportStatus.FAILED)
+            )
+        )).scalar() or 0
+
+        # Average word count (non-null only)
+        stats["avg_words"] = (await db.execute(
+            select(func.round(func.avg(Report.word_count))).where(
+                and_(
+                    Report.source_id == source.id,
+                    Report.word_count.isnot(None),
+                    Report.word_count > 0,
+                )
+            )
+        )).scalar() or 0
+
+        source_stats[source.id] = stats
+
+    # Check which sources have registered parsers
+    from app.crawler.manager import _PARSER_REGISTRY
+    registered_parsers = set(_PARSER_REGISTRY.keys())
+
+    data = []
+    for s in sources:
+        stats = source_stats.get(s.id, {})
+        data.append({
             "id": str(s.id),
             "name": s.name,
             "slug": s.slug,
+            "base_url": s.base_url,
             "category": s.category.value if s.category else None,
             "is_active": s.is_active,
+            "has_parser": s.slug in registered_parsers,
             "last_crawled_at": s.last_crawled_at.isoformat() if s.last_crawled_at else None,
             "last_success_at": s.last_success_at.isoformat() if s.last_success_at else None,
             "consecutive_failures": s.consecutive_failures,
-            "report_count": report_counts.get(s.id, 0),
-        }
-        for s in sources
-    ]
+            "report_count": stats.get("total", 0),
+            "full_count": stats.get("full_count", 0),
+            "summary_count": stats.get("summary_count", 0),
+            "translated_count": stats.get("translated", 0),
+            "pending_count": stats.get("pending", 0),
+            "failed_count": stats.get("failed", 0),
+            "avg_word_count": int(stats.get("avg_words", 0)),
+        })
 
     return {
         "success": True,
