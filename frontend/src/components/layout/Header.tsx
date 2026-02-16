@@ -19,7 +19,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      window.location.href = `/search?q=${encodeURIComponent(searchQuery)}`;
+      window.location.href = `/dashboard/reports?q=${encodeURIComponent(searchQuery)}`;
     }
   };
 
@@ -70,18 +70,10 @@ export function Header({ onMenuClick }: HeaderProps) {
           </Link>
 
           {/* Notifications */}
-          <Link href="/notifications">
-            <Button variant="ghost" size="icon" className="relative">
-              <Bell className="h-5 w-5" />
-              <span className="absolute top-1 right-1 flex h-4 w-4">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <Badge className="relative inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-500 p-0 text-[10px]">
-                  3
-                </Badge>
-              </span>
-              <span className="sr-only">اعلان‌ها</span>
-            </Button>
-          </Link>
+          <Button variant="ghost" size="icon" className="relative">
+            <Bell className="h-5 w-5" />
+            <span className="sr-only">اعلان‌ها</span>
+          </Button>
 
           {/* Language Toggle */}
           <LanguageToggle />

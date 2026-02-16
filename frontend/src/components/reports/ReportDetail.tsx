@@ -223,7 +223,7 @@ export function ReportDetail({
           اشتراک‌گذاری
         </Button>
 
-        {pdf_path && onDownloadPdf && (
+        {onDownloadPdf && status === 'translated' && (
           <Button
             variant="outline"
             onClick={onDownloadPdf}

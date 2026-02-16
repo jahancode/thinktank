@@ -1,0 +1,172 @@
+/* PDF Report Stylesheet - RTL Persian */
+
+@font-face {
+    font-family: 'Vazirmatn';
+    src: url('file:///static/fonts/Vazirmatn-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'Vazirmatn';
+    src: url('file:///static/fonts/Vazirmatn-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'Vazirmatn';
+    src: url('file:///static/fonts/Vazirmatn-Medium.woff2') format('woff2');
+    font-weight: 500;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'Vazirmatn';
+    src: url('file:///static/fonts/Vazirmatn-Light.woff2') format('woff2');
+    font-weight: 300;
+    font-style: normal;
+}
+
+@page {
+    size: A4;
+    margin: 2cm 2.5cm 2.5cm 2.5cm;
+
+    @top-right {
+        content: string(report-date);
+        font-family: 'Vazirmatn', sans-serif;
+        font-size: 9px;
+        color: #666;
+    }
+
+    @bottom-center {
+        content: counter(page) " / " counter(pages);
+        font-family: 'Vazirmatn', sans-serif;
+        font-size: 9px;
+        color: #888;
+    }
+
+    @bottom-right {
+        content: "Think Tank Intelligence Platform";
+        font-family: 'Vazirmatn', sans-serif;
+        font-size: 8px;
+        color: #aaa;
+    }
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+    direction: rtl;
+    text-align: right;
+    font-size: 11pt;
+    line-height: 1.8;
+    color: #1a1a1a;
+}
+
+/* Header */
+.report-header {
+    border-bottom: 2px solid #2563eb;
+    padding-bottom: 16px;
+    margin-bottom: 24px;
+}
+
+.platform-name {
+    font-size: 10px;
+    color: #2563eb;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+}
+
+.report-date {
+    string-set: report-date content();
+    font-size: 10px;
+    color: #666;
+    margin-bottom: 16px;
+}
+
+.title-fa {
+    font-size: 22pt;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #111;
+    margin-bottom: 8px;
+}
+
+.title-en {
+    font-size: 13pt;
+    font-weight: 400;
+    color: #666;
+    direction: ltr;
+    text-align: left;
+    margin-bottom: 12px;
+}
+
+/* Authors */
+.authors {
+    font-size: 10pt;
+    color: #444;
+    margin-bottom: 8px;
+}
+
+.source-name {
+    font-size: 10pt;
+    color: #2563eb;
+    font-weight: 500;
+}
+
+/* Summary Box */
+.summary-box {
+    background: #f0f7ff;
+    border-right: 4px solid #2563eb;
+    padding: 16px 20px;
+    margin: 24px 0;
+    border-radius: 0 4px 4px 0;
+}
+
+.summary-box h3 {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #2563eb;
+    margin-bottom: 8px;
+}
+
+.summary-box p {
+    font-size: 10.5pt;
+    line-height: 1.9;
+    color: #333;
+}
+
+/* Main Content */
+.content {
+    margin-top: 24px;
+}
+
+.content p {
+    margin-bottom: 14px;
+    text-align: justify;
+}
+
+/* Footer */
+.report-footer {
+    margin-top: 32px;
+    padding-top: 12px;
+    border-top: 1px solid #ddd;
+    font-size: 9pt;
+    color: #888;
+}
+
+.original-url {
+    direction: ltr;
+    text-align: left;
+    word-break: break-all;
+    color: #2563eb;
+    text-decoration: none;
+}

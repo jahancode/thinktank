@@ -8,7 +8,7 @@ from celery import group
 
 from app.tasks.celery import celery_app
 from app.utils.logger import logger
-from crawler.crawler_manager import CrawlerManager
+from app.crawler.manager import CrawlerManager
 
 
 @celery_app.task(name="app.tasks.crawler.crawl_source", bind=True)
@@ -151,7 +151,7 @@ def test_crawler(source_slug: str) -> Dict:
     from sqlalchemy import select
     from app.models.source import Source
     from app.database import get_db
-    from crawler.crawler_manager import CrawlerManager
+    from app.crawler.manager import CrawlerManager
 
     logger.info(f"Testing crawler for source: {source_slug}")
 

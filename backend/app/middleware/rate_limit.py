@@ -1,26 +1,142 @@
 """
-Rate limiting middleware.
+Rate limiting middleware using Redis sliding window.
+
+Tier-based limits: free=60/min, pro=200/min, enterprise=1000/min, anon=30/min.
 """
+
+import logging
+import time
+import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+
+logger = logging.getLogger(__name__)
+
+# Rate limits per minute by tier
+TIER_LIMITS = {
+    "free": 60,
+    "pro": 200,
+    "enterprise": 1000,
+    "anonymous": 30,
+}
+
+# Paths exempt from rate limiting
+EXEMPT_PATHS = {"/health", "/", "/api/docs", "/api/redoc", "/api/openapi.json"}
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """
-    Middleware for rate limiting API requests.
+    Redis-backed sliding window rate limiter.
 
-    For now, this is a pass-through middleware.
-    Full implementation would track requests per user/IP using Redis.
+    Extracts user tier from JWT payload or falls back to IP-based limiting.
+    Returns 429 with Retry-After header when limit exceeded.
     """
 
     async def dispatch(self, request: Request, call_next) -> Response:
-        # TODO: Implement rate limiting logic
-        # - Extract user ID from JWT or use IP address
-        # - Check request count in Redis
-        # - Return 429 if limit exceeded
-        # - Increment counter if allowed
+        # Skip rate limiting for exempt paths
+        path = request.url.path
+        if path in EXEMPT_PATHS:
+            return await call_next(request)
 
+        # Determine identity and tier
+        identity, tier = self._extract_identity(request)
+        limit = TIER_LIMITS.get(tier, TIER_LIMITS["anonymous"])
+
+        # Try Redis rate check
+        allowed, remaining, retry_after = await self._check_rate(identity, limit)
+
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "detail": "Rate limit exceeded. Please slow down.",
+                    "retry_after": retry_after,
+                },
+                headers={
+                    "Retry-After": str(retry_after),
+                    "X-RateLimit-Limit": str(limit),
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(time.time()) + retry_after),
+                },
+            )
+
+        # Process request
         response = await call_next(request)
+
+        # Add rate limit headers
+        response.headers["X-RateLimit-Limit"] = str(limit)
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
+
         return response
+
+    def _extract_identity(self, request: Request) -> tuple[str, str]:
+        """
+        Extract user identity and tier from request.
+
+        Returns (identity_key, tier).
+        """
+        # Try to extract from JWT
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            try:
+                from app.services.auth import verify_access_token
+                token = auth_header[7:]
+                payload = verify_access_token(token)
+                if payload:
+                    user_id = payload.get("sub", "")
+                    tier = payload.get("tier", "free")
+                    return f"user:{user_id}", tier
+            except Exception:
+                pass
+
+        # Fallback to IP
+        client_ip = request.client.host if request.client else "unknown"
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            client_ip = forwarded.split(",")[0].strip()
+
+        return f"ip:{client_ip}", "anonymous"
+
+    async def _check_rate(
+        self, identity: str, limit: int
+    ) -> tuple[bool, int, int]:
+        """
+        Check rate limit using Redis sliding window.
+
+        Returns (allowed, remaining, retry_after_seconds).
+        """
+        try:
+            from app.utils.redis_client import redis_client
+
+            if not redis_client.redis:
+                await redis_client.connect()
+
+            now = int(time.time())
+            window_start = now - 60  # 1-minute window
+            key = f"ratelimit:{identity}"
+
+            pipe = redis_client.redis.pipeline()
+            # Remove entries outside the window
+            pipe.zremrangebyscore(key, 0, window_start)
+            # Count current entries
+            pipe.zcard(key)
+            # Add current request
+            pipe.zadd(key, {f"{now}:{uuid.uuid4()}": now})
+            # Set expiry
+            pipe.expire(key, 70)  # 60s window + 10s buffer
+            results = await pipe.execute()
+
+            current_count = results[1]
+
+            if current_count >= limit:
+                return False, 0, 60
+            else:
+                remaining = max(0, limit - current_count - 1)
+                return True, remaining, 0
+
+        except Exception as e:
+            # If Redis is down, allow the request (fail open)
+            logger.warning(f"Rate limit check failed (allowing request): {e}")
+            return True, limit, 0

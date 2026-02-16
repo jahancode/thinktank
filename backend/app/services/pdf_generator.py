@@ -1,0 +1,193 @@
+"""
+PDF generation service using WeasyPrint for RTL Persian reports.
+
+Generates professional bilingual PDFs with Vazir font and uploads to MinIO.
+"""
+
+import logging
+from datetime import datetime
+from io import BytesIO
+from pathlib import Path
+from typing import Optional
+
+from jinja2 import Environment, FileSystemLoader
+from weasyprint import HTML
+from weasyprint.text.fonts import FontConfiguration
+from minio import Minio
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+# Paths
+BASE_DIR = Path(__file__).parent.parent.parent  # backend/
+TEMPLATES_DIR = BASE_DIR / "templates" / "pdf"
+STATIC_DIR = BASE_DIR / "static"
+FONTS_DIR = STATIC_DIR / "fonts"
+
+
+class PDFGeneratorService:
+    """
+    Generate RTL Persian PDF reports using WeasyPrint + Jinja2.
+    Upload to MinIO for storage and presigned URL download.
+    """
+
+    def __init__(self):
+        self.jinja_env = Environment(
+            loader=FileSystemLoader(str(TEMPLATES_DIR)),
+            autoescape=True,
+        )
+        self.minio_client = Minio(
+            settings.minio_endpoint,
+            access_key=settings.minio_access_key,
+            secret_key=settings.minio_secret_key,
+            secure=settings.minio_secure,
+        )
+        self._ensure_bucket()
+
+    def _ensure_bucket(self):
+        """Create MinIO bucket if it doesn't exist."""
+        try:
+            if not self.minio_client.bucket_exists(settings.minio_bucket):
+                self.minio_client.make_bucket(settings.minio_bucket)
+                logger.info(f"Created MinIO bucket: {settings.minio_bucket}")
+        except Exception as e:
+            logger.warning(f"Could not check/create MinIO bucket: {e}")
+
+    def generate_report_pdf(
+        self,
+        title_en: str,
+        title_fa: Optional[str],
+        content_fa: Optional[str],
+        summary_fa: Optional[str],
+        authors: Optional[list[str]],
+        source_name: Optional[str],
+        original_url: Optional[str],
+        published_at: Optional[datetime],
+    ) -> bytes:
+        """
+        Render a report to PDF bytes.
+
+        Returns:
+            PDF content as bytes
+        """
+        # Load CSS
+        css_path = TEMPLATES_DIR / "style.css"
+        css_content = css_path.read_text(encoding="utf-8")
+
+        # Fix font paths to be absolute file URIs
+        fonts_uri = FONTS_DIR.as_uri() if hasattr(FONTS_DIR, 'as_uri') else f"file:///{FONTS_DIR}"
+        css_content = css_content.replace(
+            "url('file:///static/fonts/",
+            f"url('{fonts_uri}/"
+        )
+
+        # Format dates
+        jalali_date = self._format_jalali(published_at or datetime.utcnow())
+        published_date = (published_at or datetime.utcnow()).strftime("%Y-%m-%d")
+
+        # Render template
+        template = self.jinja_env.get_template("report.html")
+        html_content = template.render(
+            css=css_content,
+            title_en=title_en,
+            title_fa=title_fa or "",
+            content_fa=content_fa or "",
+            summary_fa=summary_fa or "",
+            authors=authors or [],
+            source_name=source_name or "",
+            original_url=original_url or "",
+            jalali_date=jalali_date,
+            published_date=published_date,
+        )
+
+        # Generate PDF
+        font_config = FontConfiguration()
+        pdf_bytes = HTML(
+            string=html_content,
+            base_url=str(STATIC_DIR),
+        ).write_pdf(font_config=font_config)
+
+        logger.info(f"Generated PDF for '{title_en[:50]}...' ({len(pdf_bytes)} bytes)")
+        return pdf_bytes
+
+    def upload_to_minio(self, pdf_bytes: bytes, filename: str) -> str:
+        """
+        Upload PDF bytes to MinIO.
+
+        Args:
+            pdf_bytes: PDF content
+            filename: Object name in MinIO
+
+        Returns:
+            Object path in MinIO (e.g. 'pdfs/report-uuid.pdf')
+        """
+        object_name = f"pdfs/{filename}"
+        data = BytesIO(pdf_bytes)
+
+        self.minio_client.put_object(
+            settings.minio_bucket,
+            object_name,
+            data,
+            length=len(pdf_bytes),
+            content_type="application/pdf",
+        )
+
+        logger.info(f"Uploaded PDF to MinIO: {object_name}")
+        return object_name
+
+    def get_download_url(self, pdf_path: str, expires_hours: int = 1) -> str:
+        """
+        Generate a presigned download URL for a PDF.
+
+        Args:
+            pdf_path: Object path in MinIO
+            expires_hours: URL expiry time in hours
+
+        Returns:
+            Presigned URL string
+        """
+        from datetime import timedelta
+
+        url = self.minio_client.presigned_get_object(
+            settings.minio_bucket,
+            pdf_path,
+            expires=timedelta(hours=expires_hours),
+        )
+        return url
+
+    def _format_jalali(self, dt: datetime) -> str:
+        """
+        Format a datetime as a Jalali (Persian) date string.
+
+        Falls back to Gregorian if jdatetime is not available.
+        """
+        try:
+            import jdatetime
+            jdt = jdatetime.datetime.fromgregorian(datetime=dt)
+            months = [
+                "", "فروردین", "اردیبهشت", "خرداد",
+                "تیر", "مرداد", "شهریور",
+                "مهر", "آبان", "آذر",
+                "دی", "بهمن", "اسفند",
+            ]
+            return f"{jdt.day} {months[jdt.month]} {jdt.year}"
+        except ImportError:
+            # Fallback: approximate conversion
+            months_fa = [
+                "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
+                "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر",
+            ]
+            return f"{dt.day} {months_fa[dt.month]} {dt.year}"
+
+
+# Singleton
+_pdf_service: Optional[PDFGeneratorService] = None
+
+
+def get_pdf_service() -> PDFGeneratorService:
+    """Get the singleton PDF generator service."""
+    global _pdf_service
+    if _pdf_service is None:
+        _pdf_service = PDFGeneratorService()
+    return _pdf_service

@@ -114,75 +114,19 @@ async def search_reports(
     user_id: Optional[UUID] = None,
 ) -> dict:
     """
-    Full-text search for reports using PostgreSQL FTS.
+    Full-text search for reports using SearchService.
 
-    Args:
-        db: Database session
-        query: Search query string
-        page: Page number (1-indexed)
-        per_page: Items per page
-        user_id: Optional user ID
-
-    Returns:
-        Paginated search results
+    Delegates to SearchService which handles English (PostgreSQL FTS)
+    and Persian (ILIKE) queries automatically.
     """
-    # Build search query using PostgreSQL full-text search
-    # Search in both English and Persian content
-    search_query = select(Report).where(
-        and_(
-            Report.status == ReportStatus.TRANSLATED,
-            or_(
-                Report.title_en.ilike(f"%{query}%"),
-                Report.title_fa.ilike(f"%{query}%"),
-                Report.summary_en.ilike(f"%{query}%"),
-                Report.summary_fa.ilike(f"%{query}%"),
-            )
-        )
+    from app.services.search import SearchService
+
+    return await SearchService.search_reports(
+        db,
+        query=query,
+        page=page,
+        per_page=per_page,
     )
-
-    # TODO: Upgrade to proper ts_vector search when search_vector is populated
-    # search_query = select(Report).where(
-    #     and_(
-    #         Report.status == ReportStatus.TRANSLATED,
-    #         func.to_tsvector('english', Report.search_vector).match(
-    #             func.plainto_tsquery('english', query)
-    #         )
-    #     )
-    # )
-
-    # Order by relevance (for now, by published date)
-    search_query = search_query.order_by(desc(Report.published_at))
-
-    # Count total
-    count_query = select(func.count()).select_from(search_query.subquery())
-    total_result = await db.execute(count_query)
-    total = total_result.scalar() or 0
-
-    # Apply pagination
-    offset = (page - 1) * per_page
-    search_query = search_query.offset(offset).limit(per_page)
-
-    # Execute
-    result = await db.execute(search_query)
-    reports = result.scalars().all()
-
-    # Convert to response
-    data = [ReportResponse.model_validate(report) for report in reports]
-
-    total_pages = (total + per_page - 1) // per_page
-
-    logger.info(f"Search query '{query}' returned {total} results")
-
-    return {
-        "success": True,
-        "data": data,
-        "meta": {
-            "page": page,
-            "per_page": per_page,
-            "total": total,
-            "total_pages": total_pages,
-        }
-    }
 
 
 async def get_trending_reports(db: AsyncSession, period: str, limit: int) -> dict:
@@ -331,8 +275,8 @@ async def get_report(
 
         if user:
             # Check and increment report view quota
-            await check_quota(user, "reports_per_month")
-            await increment_quota(db, user, "reports_viewed_this_month")
+            await check_quota(user, "reports_viewed")
+            await increment_quota(db, user, "reports_viewed")
 
             logger.info(f"User {user.email} viewed report {report_id}")
 
@@ -396,15 +340,24 @@ async def download_pdf(db: AsyncSession, report_id: str, user_id: UUID) -> dict:
         )
 
     # Check and increment PDF download quota
-    await check_quota(user, "pdfs_per_month")
-    await increment_quota(db, user, "pdfs_downloaded_this_month")
+    await check_quota(user, "pdfs_downloaded")
+    await increment_quota(db, user, "pdfs_downloaded")
 
     logger.info(f"User {user.email} downloaded PDF for report {report_id}")
+
+    # Generate presigned download URL
+    pdf_url = report.pdf_path
+    try:
+        from app.services.pdf_generator import get_pdf_service
+        pdf_service = get_pdf_service()
+        pdf_url = pdf_service.get_download_url(report.pdf_path)
+    except Exception as e:
+        logger.warning(f"Could not generate presigned URL, using path: {e}")
 
     return {
         "success": True,
         "data": {
-            "pdf_url": report.pdf_path,
+            "pdf_url": pdf_url,
             "generated_at": report.pdf_generated_at,
         }
     }

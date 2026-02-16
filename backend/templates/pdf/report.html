@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <style>{{ css }}</style>
+</head>
+<body>
+
+    <!-- Header -->
+    <div class="report-header">
+        <div class="platform-name">Think Tank Intelligence Platform</div>
+        <div class="report-date">{{ jalali_date }}</div>
+
+        {% if title_fa %}
+        <h1 class="title-fa">{{ title_fa }}</h1>
+        {% endif %}
+
+        <h2 class="title-en">{{ title_en }}</h2>
+
+        {% if authors %}
+        <div class="authors">
+            {{ authors | join(' &bull; ') }}
+        </div>
+        {% endif %}
+
+        {% if source_name %}
+        <div class="source-name">{{ source_name }}</div>
+        {% endif %}
+    </div>
+
+    <!-- Summary -->
+    {% if summary_fa %}
+    <div class="summary-box">
+        <h3>خلاصه</h3>
+        <p>{{ summary_fa }}</p>
+    </div>
+    {% endif %}
+
+    <!-- Main Content -->
+    {% if content_fa %}
+    <div class="content">
+        {% for paragraph in content_fa.split('\n\n') %}
+            {% if paragraph.strip() %}
+            <p>{{ paragraph.strip() }}</p>
+            {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Footer -->
+    <div class="report-footer">
+        {% if original_url %}
+        <div>
+            منبع:
+            <a class="original-url" href="{{ original_url }}">{{ original_url }}</a>
+        </div>
+        {% endif %}
+        <div style="margin-top: 4px;">
+            تاریخ انتشار: {{ published_date }}
+        </div>
+    </div>
+
+</body>
+</html>

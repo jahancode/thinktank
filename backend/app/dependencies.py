@@ -117,7 +117,7 @@ async def require_super_admin(
     return current_user
 
 
-def get_optional_user(
+async def get_optional_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(
         HTTPBearer(auto_error=False)
     ),
@@ -143,7 +143,7 @@ def get_optional_user(
 
         from app.services.user import get_user_by_id
 
-        user = get_user_by_id(db, user_id)
+        user = await get_user_by_id(db, user_id)
         return user if user and user.is_active else None
     except Exception:
         return None

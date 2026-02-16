@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useInView } from 'react-intersection-observer';
 import { Search, RefreshCw } from 'lucide-react';
@@ -64,9 +64,25 @@ export default function ReportsPage() {
     flattenReportPages(savedReportsQuery.data?.pages).map((r) => r.id)
   );
 
-  // TODO: Fetch sources and tags from API
-  const [sources] = useState<SourceBrief[]>([]);
-  const [tags] = useState<TagBrief[]>([]);
+  // Fetch sources and tags from API
+  const [sources, setSources] = useState<SourceBrief[]>([]);
+  const [tags, setTags] = useState<TagBrief[]>([]);
+
+  useEffect(() => {
+    async function fetchFilters() {
+      try {
+        const [sourcesRes, tagsRes] = await Promise.all([
+          import('@/lib/api/sources').then(m => m.getSources()),
+          import('@/lib/api/tags').then(m => m.getTags()),
+        ]);
+        setSources(sourcesRes.data || []);
+        setTags(tagsRes.data || []);
+      } catch {
+        // Silently fail - filters will be empty
+      }
+    }
+    fetchFilters();
+  }, []);
 
   // Update URL params when filters change
   useEffect(() => {

@@ -98,7 +98,7 @@ export default function ReportDetailPage() {
         report={report}
         onSave={handleSave}
         onUnsave={handleUnsave}
-        onDownloadPdf={report.pdf_path ? handleDownloadPdf : undefined}
+        onDownloadPdf={report.status === 'translated' ? handleDownloadPdf : undefined}
         isSaved={isSaved}
         isSaving={isSaving}
         isDownloading={isDownloading}
