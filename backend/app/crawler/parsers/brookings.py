@@ -112,17 +112,28 @@ class BrookingsParser(BaseCrawler):
             if meta_desc:
                 summary = meta_desc.get("content", "")
 
-        # Content - Brookings uses multiple div.byo-block.wysiwyg-block elements
-        # for article content. We must select ALL of them and combine.
+        # Content - Brookings uses multiple div.byo-block children inside
+        # div.byo-blocks.article-content. Text lives in wysiwyg-block elements
+        # and chart/image embeds live in embed-shareable elements.
+        # We iterate ALL byo-block children in order to preserve images.
         content = None
 
-        # Strategy 1: Combine all wysiwyg-block elements (main Brookings pattern)
-        wysiwyg_blocks = soup.select("div.byo-block.wysiwyg-block.wysiwyg")
-        if not wysiwyg_blocks:
-            wysiwyg_blocks = soup.select("div.byo-block.wysiwyg-block")
-        if wysiwyg_blocks:
+        # Strategy 1: Walk all byo-block children in article-content container
+        article_container = soup.select_one("div.byo-blocks.article-content")
+        if article_container:
+            content_blocks = article_container.find_all(
+                "div", class_="byo-block", recursive=False
+            )
             parts = []
-            for block in wysiwyg_blocks:
+            for block in content_blocks:
+                classes = block.get("class", [])
+                # Skip non-content blocks (authors, related-content, etc.)
+                if any(c in classes for c in ("authors", "related-content", "related-feed")):
+                    continue
+                # For embed blocks, strip social share buttons before extraction
+                if "embed-shareable" in classes:
+                    for share_el in block.select("div.embed-share, div.share-buttons"):
+                        share_el.decompose()
                 part = extract_content(block)
                 if part and len(part) > 50:
                     parts.append(part)
