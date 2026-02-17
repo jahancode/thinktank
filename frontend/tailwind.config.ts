@@ -17,7 +17,7 @@ const config: Config = {
     },
     extend: {
       fontFamily: {
-        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-vazir)', 'var(--font-inter)', 'Tahoma', 'system-ui', 'sans-serif'],
         vazir: ['var(--font-vazir)', 'Tahoma', 'sans-serif'],
       },
       colors: {

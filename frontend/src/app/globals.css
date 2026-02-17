@@ -63,13 +63,11 @@
 [dir='rtl'] {
   direction: rtl;
   text-align: right;
-  font-family: 'Vazir', Tahoma, sans-serif;
 }
 
 [dir='ltr'] {
   direction: ltr;
   text-align: left;
-  font-family: 'Inter', system-ui, sans-serif;
 }
 
 /* RTL-specific utilities */
