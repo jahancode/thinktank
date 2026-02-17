@@ -323,12 +323,45 @@ async def download_pdf(db: AsyncSession, report_id: str, user_id: UUID) -> dict:
             detail="Report not found"
         )
 
-    # Check if PDF exists
+    # Generate PDF on-demand if not yet generated
     if not report.pdf_path:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="PDF not generated yet"
-        )
+        if report.status != ReportStatus.TRANSLATED or not report.title_fa:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Report not translated yet"
+            )
+        try:
+            from app.models.source import Source as SourceModel
+            source_name = None
+            if report.source_id:
+                src_result = await db.execute(
+                    select(SourceModel.name).where(SourceModel.id == report.source_id)
+                )
+                source_name = src_result.scalar_one_or_none()
+
+            from app.services.pdf_generator import get_pdf_service as _get_pdf
+            pdf_svc = _get_pdf()
+            pdf_bytes = pdf_svc.generate_report_pdf(
+                title_en=report.title_en,
+                title_fa=report.title_fa,
+                content_fa=report.content_fa,
+                summary_fa=report.summary_fa,
+                authors=report.authors,
+                source_name=source_name,
+                original_url=report.original_url,
+                published_at=report.published_at,
+            )
+            filename = f"{report.id}.pdf"
+            report.pdf_path = pdf_svc.upload_to_minio(pdf_bytes, filename)
+            report.pdf_generated_at = datetime.utcnow()
+            await db.commit()
+            logger.info(f"On-demand PDF generated for report {report_id}")
+        except Exception as e:
+            logger.error(f"On-demand PDF generation failed for report {report_id}: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="PDF generation failed"
+            )
 
     # Get user and check quota
     user_result = await db.execute(
@@ -348,21 +381,14 @@ async def download_pdf(db: AsyncSession, report_id: str, user_id: UUID) -> dict:
 
     logger.info(f"User {user.email} downloaded PDF for report {report_id}")
 
-    # Generate presigned download URL
-    pdf_url = report.pdf_path
-    try:
-        from app.services.pdf_generator import get_pdf_service
-        pdf_service = get_pdf_service()
-        pdf_url = pdf_service.get_download_url(report.pdf_path)
-    except Exception as e:
-        logger.warning(f"Could not generate presigned URL, using path: {e}")
+    # Download PDF bytes from MinIO and return them
+    from app.services.pdf_generator import get_pdf_service as _get_pdf_svc
+    pdf_svc = _get_pdf_svc()
+    pdf_bytes = pdf_svc.download_object(report.pdf_path)
 
     return {
-        "success": True,
-        "data": {
-            "pdf_url": pdf_url,
-            "generated_at": report.pdf_generated_at,
-        }
+        "pdf_bytes": pdf_bytes,
+        "filename": f"{report.title_fa or report.title_en}.pdf",
     }
 
 

@@ -5,6 +5,7 @@ fetch full content, translate with model selection.
 
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -173,8 +174,15 @@ async def download_report_pdf(
 
     Enforces PDF quota based on subscription tier.
     """
-    return await report_service.download_pdf(
+    result = await report_service.download_pdf(
         db, report_id, current_user.id
+    )
+    return Response(
+        content=result["pdf_bytes"],
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{report_id}.pdf"',
+        },
     )
 
 

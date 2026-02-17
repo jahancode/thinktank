@@ -156,6 +156,23 @@ class PDFGeneratorService:
         )
         return url
 
+    def download_object(self, pdf_path: str) -> bytes:
+        """
+        Download PDF bytes directly from MinIO.
+
+        Args:
+            pdf_path: Object path in MinIO
+
+        Returns:
+            PDF content as bytes
+        """
+        response = self.minio_client.get_object(settings.minio_bucket, pdf_path)
+        try:
+            return response.read()
+        finally:
+            response.close()
+            response.release_conn()
+
     def _format_jalali(self, dt: datetime) -> str:
         """
         Format a datetime as a Jalali (Persian) date string.

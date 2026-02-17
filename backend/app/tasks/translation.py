@@ -120,6 +120,14 @@ async def _translate_report(report_id: str, tier: str, model_override: str = Non
             f"Cost: ${translation_result.cost_usd}"
         )
 
+        # Queue PDF generation
+        try:
+            from app.tasks.pdf import generate_pdf_task
+            generate_pdf_task.delay(report_id)
+            logger.info(f"Queued PDF generation for report {report_id}")
+        except Exception as e:
+            logger.warning(f"Could not queue PDF generation for {report_id}: {e}")
+
         return {
             "status": "success",
             "report_id": report_id,

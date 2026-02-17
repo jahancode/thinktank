@@ -124,15 +124,14 @@ export async function unsaveReport(
 }
 
 /**
- * Get PDF download URL for a report.
+ * Download report PDF as a blob.
  */
 export async function getReportPdf(
   reportId: string
-): Promise<{ success: boolean; data: { pdf_url: string; generated_at?: string } }> {
-  const response = await apiClient.get<{
-    success: boolean;
-    data: { pdf_url: string; generated_at?: string };
-  }>(`/reports/${reportId}/pdf`);
+): Promise<Blob> {
+  const response = await apiClient.get<Blob>(`/reports/${reportId}/pdf`, {
+    responseType: 'blob',
+  });
   return response.data;
 }
 

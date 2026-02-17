@@ -172,13 +172,19 @@ export function useReportPdf(reportId: string | undefined) {
 export function useDownloadPdf() {
   return useMutation({
     mutationFn: async (reportId: string) => {
-      const result = await getReportPdf(reportId);
-      return result.data.pdf_url;
+      const blob = await getReportPdf(reportId);
+      // Create a download link from the blob
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${reportId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     },
-    onSuccess: (pdfUrl) => {
-      // Open PDF in new tab or trigger download
-      window.open(pdfUrl, '_blank');
-      toast.success('دانلود', { description: 'فایل PDF در حال دانلود است' });
+    onSuccess: () => {
+      toast.success('دانلود', { description: 'فایل PDF دانلود شد' });
     },
     onError: () => {
       toast.error('خطا', { description: 'دانلود PDF با مشکل مواجه شد' });

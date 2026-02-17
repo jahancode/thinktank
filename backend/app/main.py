@@ -30,6 +30,13 @@ async def lifespan(app: FastAPI):
     if settings.environment == "development":
         await init_db()
 
+    # Install fonts for PDF generation (woff2 -> TTF + fontconfig)
+    try:
+        from scripts.install_fonts import install_fonts
+        install_fonts()
+    except Exception as e:
+        print(f"Font installation skipped: {e}")
+
     yield
 
     # Shutdown

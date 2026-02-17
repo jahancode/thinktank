@@ -73,6 +73,7 @@ class Settings(BaseSettings):
 
     # MinIO (S3-compatible storage)
     minio_endpoint: str = "localhost:9000"
+    minio_public_endpoint: Optional[str] = None  # Browser-accessible endpoint for presigned URLs
     minio_access_key: str
     minio_secret_key: str
     minio_bucket: str = "thinktank"
