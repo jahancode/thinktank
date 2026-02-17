@@ -1,5 +1,5 @@
 import { format as formatGregorian, parseISO, formatDistanceToNow } from 'date-fns';
-import { format as formatJalali, toJalali } from 'date-fns-jalali';
+import { format as formatJalali, getYear, getMonth, getDate } from 'date-fns-jalali';
 import { faIR } from 'date-fns/locale';
 
 /**
@@ -49,7 +49,11 @@ export function toJalaliDate(date: string | Date): {
   day: number;
 } {
   const dateObj = typeof date === 'string' ? parseISO(date) : date;
-  return toJalali(dateObj);
+  return {
+    year: getYear(dateObj),
+    month: getMonth(dateObj) + 1, // getMonth is 0-based
+    day: getDate(dateObj),
+  };
 }
 
 /**
