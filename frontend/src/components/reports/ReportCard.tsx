@@ -44,6 +44,7 @@ export function ReportCard({
     view_count,
     save_count,
     content_type,
+    article_type,
     is_paid,
     tags,
   } = report;
@@ -95,6 +96,13 @@ export function ReportCard({
               </span>
             )}
           </div>
+
+          {/* Article Type Badge */}
+          {article_type && article_type !== 'article' && (
+            <Badge className="mb-2 bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200 text-xs">
+              {{ event: 'رویداد', podcast: 'پادکست', video: 'ویدیو', commentary: 'دیدگاه' }[article_type] || article_type}
+            </Badge>
+          )}
 
           {/* Title */}
           <h3

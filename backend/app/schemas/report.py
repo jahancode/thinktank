@@ -50,6 +50,7 @@ class ReportResponse(BaseModel):
     summary_fa: Optional[str] = None
     authors: Optional[List[str]] = None
     content_type: str
+    article_type: str = "article"
     is_paid: bool
     published_at: Optional[datetime] = None
     original_url: Optional[str] = None
@@ -81,6 +82,7 @@ class ReportListItem(BaseModel):
     summary_fa: Optional[str] = None
     authors: Optional[List[str]] = None
     content_type: str
+    article_type: str = "article"
     is_paid: bool
     published_at: Optional[datetime] = None
     status: str

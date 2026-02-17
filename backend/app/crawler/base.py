@@ -31,6 +31,7 @@ class CrawlerResult:
     authors: list[str] = field(default_factory=list)
     published_at: Optional[datetime] = None
     content_type: str = "full"
+    article_type: str = "article"
     word_count: Optional[int] = None
 
 

@@ -23,6 +23,7 @@ from app.crawler.utils import (
     extract_content,
     parse_date,
     calculate_word_count,
+    detect_article_type,
 )
 
 logger = logging.getLogger(__name__)
@@ -148,6 +149,7 @@ class CarnegieParser(BaseCrawler):
             authors=authors,
             published_at=published_at,
             content_type="full" if content and word_count and word_count > 200 else "summary",
+            article_type=detect_article_type(url),
             word_count=word_count,
         )
 
@@ -249,6 +251,7 @@ class CarnegieParser(BaseCrawler):
                             authors=entry.get("authors", []),
                             published_at=entry.get("published_at"),
                             content_type="summary",
+                            article_type=detect_article_type(url),
                         ))
 
                 await self._delay()

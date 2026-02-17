@@ -81,6 +81,9 @@ class Report(Base):
         default=ContentType.FULL,
         nullable=False,
     )
+    article_type: Mapped[str] = mapped_column(
+        String(50), default="article", nullable=False, index=True
+    )
     is_paid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     published_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), index=True

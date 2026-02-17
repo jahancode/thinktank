@@ -80,6 +80,7 @@ export function ReportDetail({
     share_count,
     tags,
     content_type,
+    article_type,
     is_paid,
     pdf_path,
     status,
@@ -154,6 +155,11 @@ export function ReportDetail({
 
       {/* Metadata Bar */}
       <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-6">
+        {article_type && article_type !== 'article' && (
+          <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200">
+            {{ event: 'رویداد', podcast: 'پادکست', video: 'ویدیو', commentary: 'دیدگاه' }[article_type] || article_type}
+          </Badge>
+        )}
         {published_at && (
           <span className="flex items-center gap-1.5">
             <Calendar className="h-4 w-4" />

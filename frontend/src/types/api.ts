@@ -66,6 +66,7 @@ export interface ReportListItem {
   summary_fa?: string;
   authors?: string[];
   content_type: 'full' | 'summary' | 'abstract';
+  article_type?: string;
   is_paid: boolean;
   published_at?: string;
   status: 'pending' | 'processing' | 'translated' | 'failed' | 'archived';

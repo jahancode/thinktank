@@ -324,6 +324,7 @@ class CrawlerManager:
                 authors=result.authors if result.authors else None,
                 published_at=result.published_at,
                 content_type=result.content_type,
+                article_type=result.article_type,
                 word_count=word_count,
                 read_time_minutes=read_time,
                 status=ReportStatus.PENDING,

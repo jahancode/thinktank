@@ -167,3 +167,40 @@ def normalize_url(url: str, base_url: str) -> str:
     if url.startswith("/"):
         return base_url.rstrip("/") + url
     return base_url.rstrip("/") + "/" + url
+
+
+# URL path segments that indicate non-article content types
+_URL_TYPE_PATTERNS: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"/events?/", re.IGNORECASE), "event"),
+    (re.compile(r"/podcasts?/", re.IGNORECASE), "podcast"),
+    (re.compile(r"/videos?/", re.IGNORECASE), "video"),
+    (re.compile(r"/webinars?/", re.IGNORECASE), "video"),
+    (re.compile(r"/commentary/", re.IGNORECASE), "commentary"),
+    (re.compile(r"/op-?eds?/", re.IGNORECASE), "commentary"),
+]
+
+
+def detect_article_type(url: str, label: str = "") -> str:
+    """
+    Detect the article type from URL path segments and optional label text.
+
+    Returns one of: 'article', 'event', 'podcast', 'video', 'commentary'.
+    """
+    # Check URL patterns first (most reliable)
+    for pattern, article_type in _URL_TYPE_PATTERNS:
+        if pattern.search(url):
+            return article_type
+
+    # Check label keywords if provided
+    if label:
+        label_lower = label.lower().strip()
+        if "event" in label_lower or "conference" in label_lower or "symposium" in label_lower:
+            return "event"
+        if "podcast" in label_lower:
+            return "podcast"
+        if "video" in label_lower or "webinar" in label_lower:
+            return "video"
+        if "commentary" in label_lower or "op-ed" in label_lower:
+            return "commentary"
+
+    return "article"
