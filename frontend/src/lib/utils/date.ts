@@ -1,6 +1,6 @@
 import { format as formatGregorian, parseISO, formatDistanceToNow } from 'date-fns';
 import { format as formatJalali, getYear, getMonth, getDate } from 'date-fns-jalali';
-import { faIR } from 'date-fns/locale';
+import { faIR } from 'date-fns-jalali/locale';
 
 /**
  * Convert English numbers to Persian
