@@ -190,16 +190,23 @@ function formatContent(text: string): string {
     .map((p) => {
       const trimmed = p.trim();
 
-      // Check if this paragraph is a markdown image: ![alt](src)
-      const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
-      if (imgMatch) {
-        const alt = imgMatch[1];
-        const src = imgMatch[2];
+      // Check if this paragraph is entirely a markdown image: ![alt](src)
+      const imgOnlyMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (imgOnlyMatch) {
+        const alt = imgOnlyMatch[1];
+        const src = imgOnlyMatch[2];
         return `<figure class="my-6"><img src="${src}" alt="${alt}" class="rounded-lg max-w-full h-auto mx-auto" loading="lazy" />${alt ? `<figcaption class="text-center text-sm text-muted-foreground mt-2">${alt}</figcaption>` : ''}</figure>`;
       }
 
+      // Replace inline markdown images within text: ![alt](src)
+      const withImages = trimmed.replace(
+        /!\[([^\]]*)\]\(([^)]+)\)/g,
+        (_match, alt: string, src: string) =>
+          `</p><figure class="my-6"><img src="${src}" alt="${alt}" class="rounded-lg max-w-full h-auto mx-auto" loading="lazy" />${alt ? `<figcaption class="text-center text-sm text-muted-foreground mt-2">${alt}</figcaption>` : ''}</figure><p>`
+      );
+
       // Convert single newlines to <br>
-      const withBreaks = trimmed.replace(/\n/g, '<br>');
+      const withBreaks = withImages.replace(/\n/g, '<br>');
       return `<p>${withBreaks}</p>`;
     })
     .join('\n');

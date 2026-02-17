@@ -154,6 +154,17 @@ body {
     text-align: justify;
 }
 
+/* Images / Figures */
+.pdf-figure {
+    margin: 16px 0;
+    text-align: center;
+}
+
+.pdf-figure img {
+    max-width: 100%;
+    height: auto;
+}
+
 /* Footer */
 .report-footer {
     margin-top: 32px;

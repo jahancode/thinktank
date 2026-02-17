@@ -5,12 +5,14 @@ Generates professional bilingual PDFs with Vazir font and uploads to MinIO.
 """
 
 import logging
+import re
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader
+from markupsafe import Markup
 from weasyprint import HTML
 from weasyprint.text.fonts import FontConfiguration
 from minio import Minio
@@ -25,6 +27,37 @@ TEMPLATES_DIR = BASE_DIR / "templates" / "pdf"
 STATIC_DIR = BASE_DIR / "static"
 FONTS_DIR = STATIC_DIR / "fonts"
 
+# Regex for markdown images: ![alt](url)
+_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+
+
+def _markdown_images(text: str) -> Markup:
+    """Jinja2 filter: convert markdown images to HTML <img> and newlines to <br>."""
+    from markupsafe import escape
+
+    # Split around markdown images, converting them to <figure><img></figure>
+    parts: list[str] = []
+    last_end = 0
+    for m in _MD_IMAGE_RE.finditer(text):
+        # Escape the plain-text portion before this image
+        before = str(escape(text[last_end:m.start()]))
+        parts.append(before)
+        alt = str(escape(m.group(1)))
+        src = str(escape(m.group(2)))
+        parts.append(
+            f'</p><figure class="pdf-figure">'
+            f'<img src="{src}" alt="{alt}">'
+            f"</figure><p>"
+        )
+        last_end = m.end()
+    # Escape remaining text
+    parts.append(str(escape(text[last_end:])))
+
+    html = "".join(parts)
+    # Convert single newlines to <br>
+    html = html.replace("\n", "<br>")
+    return Markup(html)
+
 
 class PDFGeneratorService:
     """
@@ -37,6 +70,7 @@ class PDFGeneratorService:
             loader=FileSystemLoader(str(TEMPLATES_DIR)),
             autoescape=True,
         )
+        self.jinja_env.filters["markdown_images"] = _markdown_images
         self.minio_client = Minio(
             settings.minio_endpoint,
             access_key=settings.minio_access_key,

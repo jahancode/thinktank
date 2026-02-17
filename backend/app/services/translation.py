@@ -7,6 +7,7 @@ Implements chunking, cost tracking, and retry logic.
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Optional
@@ -207,12 +208,17 @@ class TranslationService:
         Translate long content by chunking with overlap.
 
         Uses overlapping chunks to maintain context continuity.
+        Preserves markdown images by extracting them before translation
+        and restoring them afterward.
         """
-        chunks = self._chunk_content(content)
+        # Extract images before chunking so they don't get split or dropped
+        content_clean, images = self._extract_images(content)
+
+        chunks = self._chunk_content(content_clean)
 
         if len(chunks) == 1:
             result = await self._translate_text(chunks[0], model, context_type="content")
-            return result.text
+            return self._restore_images(result.text, images)
 
         translated_chunks = []
         previous_context = ""
@@ -234,7 +240,8 @@ class TranslationService:
             previous_context = " ".join(words[-self.OVERLAP_WORDS:]) if len(words) > self.OVERLAP_WORDS else result.text
 
         # Merge chunks (remove duplicated overlap portions)
-        return self._merge_chunks(translated_chunks)
+        merged = self._merge_chunks(translated_chunks)
+        return self._restore_images(merged, images)
 
     def _chunk_content(self, content: str) -> list[str]:
         """
@@ -271,6 +278,34 @@ class TranslationService:
 
         # Join with double newline to preserve paragraph structure
         return "\n\n".join(chunks)
+
+    # Regex for markdown images: ![alt](url)
+    _IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+
+    @staticmethod
+    def _extract_images(text: str) -> tuple[str, list[str]]:
+        """
+        Replace markdown images with placeholders before translation.
+
+        Returns:
+            (text_with_placeholders, list_of_original_image_markdown)
+        """
+        images: list[str] = []
+
+        def _replacer(m: re.Match) -> str:
+            idx = len(images)
+            images.append(m.group(0))  # store full ![alt](url)
+            return f"[IMAGE_{idx}]"
+
+        cleaned = TranslationService._IMAGE_RE.sub(_replacer, text)
+        return cleaned, images
+
+    @staticmethod
+    def _restore_images(translated: str, images: list[str]) -> str:
+        """Replace [IMAGE_N] placeholders back with original markdown images."""
+        for i, img in enumerate(images):
+            translated = translated.replace(f"[IMAGE_{i}]", img)
+        return translated
 
     async def _translate_text(
         self,
@@ -447,6 +482,7 @@ CRITICAL REQUIREMENTS:
 4. Translate names of organizations; keep person names in original Latin form
 5. Use proper Persian academic vocabulary
 6. Ensure grammatically correct and natural-sounding Persian
+7. Keep all [IMAGE_N] placeholders (e.g. [IMAGE_0], [IMAGE_1]) exactly as-is in their original position
 
 Output ONLY the translated Persian text, nothing else."""
 
