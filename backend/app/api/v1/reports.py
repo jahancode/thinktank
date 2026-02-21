@@ -7,12 +7,14 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db_session
 from app.dependencies import get_current_user, get_optional_user
 from app.models.user import User
+from app.models.translation_model import TranslationModel
 from app.schemas.report import ReportResponse, ReportListResponse, ReportDetailResponse
 from app.schemas.common import SearchFilters
 from app.services import report as report_service
@@ -107,15 +109,32 @@ async def get_recommended_reports(
 
 
 @router.get("/available-models")
-async def get_available_models():
+async def get_available_models(
+    db: AsyncSession = Depends(get_db_session),
+):
     """
-    Get list of available translation models.
-    No authentication required.
+    Get list of available translation models from DB.
+    No authentication required. Returns same shape as before for frontend compat.
     """
-    return {
-        "success": True,
-        "data": settings.available_translation_models,
-    }
+    result = await db.execute(
+        select(TranslationModel)
+        .where(TranslationModel.is_enabled == True)
+        .order_by(TranslationModel.sort_order)
+    )
+    models = result.scalars().all()
+
+    # If DB is empty (migration not run yet), fall back to config
+    if not models:
+        return {
+            "success": True,
+            "data": settings.available_translation_models,
+        }
+
+    data = [
+        {"id": m.model_id, "name": m.display_name, "free": m.is_free}
+        for m in models
+    ]
+    return {"success": True, "data": data}
 
 
 @router.post("/{report_id}/fetch-content")

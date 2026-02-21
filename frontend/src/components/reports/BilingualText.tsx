@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import { ChevronDown, ChevronUp, Languages } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils/cn';
@@ -27,7 +28,6 @@ export function BilingualText({
   variant = 'content',
 }: BilingualTextProps) {
   const [expanded, setExpanded] = useState(showBoth);
-  const [currentLang, setCurrentLang] = useState<'en' | 'fa'>(primaryLang);
 
   // Determine what content to show
   const hasBothLanguages = !!textEn && !!textFa;
@@ -57,10 +57,7 @@ export function BilingualText({
         )}
       >
         {variant === 'content' ? (
-          <div
-            dangerouslySetInnerHTML={{ __html: formatContent(availableText || '') }}
-            className={cn(isRtl && 'prose-rtl')}
-          />
+          <MarkdownContent text={availableText || ''} isRtl={isRtl} />
         ) : (
           availableText
         )}
@@ -81,10 +78,7 @@ export function BilingualText({
         )}
       >
         {variant === 'content' ? (
-          <div
-            dangerouslySetInnerHTML={{ __html: formatContent(primaryText || '') }}
-            className={cn(primaryLang === 'fa' && 'prose-rtl')}
-          />
+          <MarkdownContent text={primaryText || ''} isRtl={primaryLang === 'fa'} />
         ) : (
           primaryText
         )}
@@ -127,15 +121,61 @@ export function BilingualText({
           )}
         >
           {variant === 'content' ? (
-            <div
-              dangerouslySetInnerHTML={{ __html: formatContent(secondaryText || '') }}
-              className={cn(primaryLang !== 'fa' && 'prose-rtl')}
-            />
+            <MarkdownContent text={secondaryText || ''} isRtl={primaryLang !== 'fa'} />
           ) : (
             secondaryText
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Renders markdown content with proper heading, bold, list, and image support.
+ */
+function MarkdownContent({ text, isRtl }: { text: string; isRtl: boolean }) {
+  return (
+    <div className={cn(isRtl && 'prose-rtl')}>
+      <ReactMarkdown
+        components={{
+          h1: ({ children }) => (
+            <h1 className="text-2xl font-bold mt-8 mb-4 font-vazir">{children}</h1>
+          ),
+          h2: ({ children }) => (
+            <h2 className="text-xl font-bold mt-7 mb-3 font-vazir">{children}</h2>
+          ),
+          h3: ({ children }) => (
+            <h3 className="text-lg font-semibold mt-6 mb-2 font-vazir">{children}</h3>
+          ),
+          h4: ({ children }) => (
+            <h4 className="text-base font-semibold mt-5 mb-2 font-vazir">{children}</h4>
+          ),
+          img: ({ src, alt }) => (
+            <figure className="my-6">
+              <img
+                src={src}
+                alt={alt || ''}
+                className="rounded-lg max-w-full h-auto mx-auto"
+                loading="lazy"
+              />
+              {alt && (
+                <figcaption className="text-center text-sm text-muted-foreground mt-2">
+                  {alt}
+                </figcaption>
+              )}
+            </figure>
+          ),
+          p: ({ children }) => <p className="mb-4">{children}</p>,
+          blockquote: ({ children }) => (
+            <blockquote className="border-r-4 border-primary/30 pr-4 my-4 text-muted-foreground italic">
+              {children}
+            </blockquote>
+          ),
+        }}
+      >
+        {text}
+      </ReactMarkdown>
     </div>
   );
 }
@@ -174,42 +214,6 @@ export function BilingualTitle({
       )}
     </div>
   );
-}
-
-/**
- * Format content text with proper paragraphs, line breaks, and inline images.
- * Supports markdown-style images: ![alt](src)
- */
-function formatContent(text: string): string {
-  if (!text) return '';
-
-  // Convert double newlines to paragraphs
-  const paragraphs = text.split(/\n\n+/);
-
-  return paragraphs
-    .map((p) => {
-      const trimmed = p.trim();
-
-      // Check if this paragraph is entirely a markdown image: ![alt](src)
-      const imgOnlyMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
-      if (imgOnlyMatch) {
-        const alt = imgOnlyMatch[1];
-        const src = imgOnlyMatch[2];
-        return `<figure class="my-6"><img src="${src}" alt="${alt}" class="rounded-lg max-w-full h-auto mx-auto" loading="lazy" />${alt ? `<figcaption class="text-center text-sm text-muted-foreground mt-2">${alt}</figcaption>` : ''}</figure>`;
-      }
-
-      // Replace inline markdown images within text: ![alt](src)
-      const withImages = trimmed.replace(
-        /!\[([^\]]*)\]\(([^)]+)\)/g,
-        (_match, alt: string, src: string) =>
-          `</p><figure class="my-6"><img src="${src}" alt="${alt}" class="rounded-lg max-w-full h-auto mx-auto" loading="lazy" />${alt ? `<figcaption class="text-center text-sm text-muted-foreground mt-2">${alt}</figcaption>` : ''}</figure><p>`
-      );
-
-      // Convert single newlines to <br>
-      const withBreaks = withImages.replace(/\n/g, '<br>');
-      return `<p>${withBreaks}</p>`;
-    })
-    .join('\n');
 }
 
 export default BilingualText;

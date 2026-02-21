@@ -39,11 +39,7 @@
     <!-- Main Content -->
     {% if content_fa %}
     <div class="content">
-        {% for paragraph in content_fa.split('\n\n') %}
-            {% if paragraph.strip() %}
-            <p>{{ paragraph.strip() | markdown_images }}</p>
-            {% endif %}
-        {% endfor %}
+        {{ content_fa | markdown_images }}
     </div>
     {% endif %}
 

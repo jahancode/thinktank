@@ -9,6 +9,7 @@ from app.models.tag import Tag, ReportTag
 from app.models.alert import UserAlert
 from app.models.notification import Notification
 from app.models.saved_report import UserSavedReport
+from app.models.translation_model import TranslationModel
 
 __all__ = [
     "User",
@@ -19,4 +20,5 @@ __all__ = [
     "UserAlert",
     "Notification",
     "UserSavedReport",
+    "TranslationModel",
 ]

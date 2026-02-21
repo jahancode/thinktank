@@ -10,6 +10,7 @@ import {
   Users,
   DollarSign,
   ArrowRight,
+  Bot,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils/cn';
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils/cn';
 const adminNav = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/crawlers', label: 'Crawlers', icon: Globe },
+  { href: '/admin/models', label: 'Models', icon: Bot },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

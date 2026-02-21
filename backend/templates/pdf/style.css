@@ -154,6 +154,23 @@ body {
     text-align: justify;
 }
 
+/* Content Headings (from markdown ## / ###) */
+.content h1.pdf-heading,
+.content h2.pdf-heading,
+.content h3.pdf-heading,
+.content h4.pdf-heading {
+    font-family: 'Vazirmatn', 'Tahoma', sans-serif;
+    color: #111;
+    margin-top: 24px;
+    margin-bottom: 10px;
+    text-align: right;
+}
+
+.content h1.pdf-heading { font-size: 16pt; font-weight: 700; }
+.content h2.pdf-heading { font-size: 14pt; font-weight: 700; }
+.content h3.pdf-heading { font-size: 12pt; font-weight: 600; }
+.content h4.pdf-heading { font-size: 11pt; font-weight: 600; }
+
 /* Images / Figures */
 .pdf-figure {
     margin: 16px 0;

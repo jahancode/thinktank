@@ -107,6 +107,106 @@ export async function getAiCosts(
   return response.data.data;
 }
 
+// ---------------------------------------------------------------------------
+// Translation model management
+// ---------------------------------------------------------------------------
+
+export interface AdminTranslationModel {
+  id: string;
+  model_id: string;
+  display_name: string;
+  provider: string;
+  pricing_prompt: number;
+  pricing_completion: number;
+  context_length: number | null;
+  is_enabled: boolean;
+  is_free: boolean;
+  sort_order: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface OpenRouterModel {
+  id: string;
+  name: string;
+  provider: string;
+  pricing_prompt: number;
+  pricing_completion: number;
+  context_length: number | null;
+  is_free: boolean;
+}
+
+/**
+ * List all admin-managed translation models.
+ */
+export async function getAdminModels(): Promise<AdminTranslationModel[]> {
+  const response = await apiClient.get<{ success: boolean; data: AdminTranslationModel[] }>(
+    '/admin/models'
+  );
+  return response.data.data;
+}
+
+/**
+ * Browse OpenRouter model catalog.
+ */
+export async function browseOpenRouterModels(search?: string): Promise<OpenRouterModel[]> {
+  const params = search ? `?search=${encodeURIComponent(search)}` : '';
+  const response = await apiClient.get<{ success: boolean; data: OpenRouterModel[] }>(
+    `/admin/models/openrouter${params}`
+  );
+  return response.data.data;
+}
+
+/**
+ * Add a translation model.
+ */
+export async function addModel(body: {
+  model_id: string;
+  display_name?: string;
+  pricing_prompt?: number;
+  pricing_completion?: number;
+  context_length?: number | null;
+  is_free?: boolean;
+}): Promise<{ success: boolean; message: string; data?: { id: string; model_id: string } }> {
+  const response = await apiClient.post<{
+    success: boolean;
+    message: string;
+    data?: { id: string; model_id: string };
+  }>('/admin/models', body);
+  return response.data;
+}
+
+/**
+ * Update a translation model.
+ */
+export async function updateModel(
+  id: string,
+  body: {
+    display_name?: string;
+    is_enabled?: boolean;
+    is_free?: boolean;
+    pricing_prompt?: number;
+    pricing_completion?: number;
+    sort_order?: number;
+  }
+): Promise<{ success: boolean; message: string }> {
+  const response = await apiClient.patch<{ success: boolean; message: string }>(
+    `/admin/models/${id}`,
+    body
+  );
+  return response.data;
+}
+
+/**
+ * Delete a translation model.
+ */
+export async function deleteModel(id: string): Promise<{ success: boolean; message: string }> {
+  const response = await apiClient.delete<{ success: boolean; message: string }>(
+    `/admin/models/${id}`
+  );
+  return response.data;
+}
+
 /**
  * List admin users.
  */

@@ -8,6 +8,7 @@ Implements chunking, cost tracking, and retry logic.
 import asyncio
 import logging
 import re
+import time
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Optional
@@ -15,6 +16,7 @@ from uuid import UUID
 
 from openai import AsyncOpenAI
 from anthropic import AsyncAnthropic
+from sqlalchemy import select
 
 from app.config import settings
 
@@ -77,9 +79,10 @@ class TranslationService:
         "budget": settings.translation_model_budget,  # gpt-4o-mini
     }
 
-    # Chunking configuration
-    MAX_WORDS_PER_CHUNK = 1500  # ~2000 tokens
-    OVERLAP_WORDS = 75  # ~100 tokens overlap
+    # Chunking configuration – modern LLMs support 128K+ output tokens,
+    # so only chunk truly massive texts (50K words ≈ ~65K tokens).
+    MAX_WORDS_PER_CHUNK = 50_000
+    OVERLAP_WORDS = 200
 
     # Retry configuration
     MAX_RETRIES = 3
@@ -160,8 +163,8 @@ class TranslationService:
                 # Generate summary from translated content
                 summary_fa = await self._generate_summary(content_fa, model)
 
-            # Calculate cost
-            cost = self._calculate_cost(model, total_input_tokens, total_output_tokens)
+            # Calculate cost (use async version for DB pricing)
+            cost = await self._calculate_cost_async(model, total_input_tokens, total_output_tokens)
 
             return TranslationResult(
                 title_fa=title_fa,
@@ -428,7 +431,7 @@ class TranslationService:
             total_input_tokens += summary_result.input_tokens
             total_output_tokens += summary_result.output_tokens
 
-        cost = self._calculate_cost(model, total_input_tokens, total_output_tokens)
+        cost = await self._calculate_cost_async(model, total_input_tokens, total_output_tokens)
 
         return TranslationResult(
             title_fa=title_fa,
@@ -478,13 +481,14 @@ from English to Persian (Farsi).
 CRITICAL REQUIREMENTS:
 1. Preserve the formal academic tone
 2. Keep technical terms accurate (provide English in parentheses if needed for clarity)
-3. Maintain paragraph structure and formatting
-4. Translate names of organizations; keep person names in original Latin form
-5. Use proper Persian academic vocabulary
-6. Ensure grammatically correct and natural-sounding Persian
-7. Keep all [IMAGE_N] placeholders (e.g. [IMAGE_0], [IMAGE_1]) exactly as-is in their original position
+3. Preserve ALL markdown formatting exactly: headings (##, ###), bold (**), italic (*), lists (- or 1.), blockquotes (>), and links
+4. Subtitles and section headings MUST remain as markdown headings (## or ###), do NOT convert them to plain text
+5. Translate names of organizations; keep person names in original Latin form
+6. Use proper Persian academic vocabulary
+7. Ensure grammatically correct and natural-sounding Persian
+8. Keep all [IMAGE_N] placeholders (e.g. [IMAGE_0], [IMAGE_1]) exactly as-is in their original position
 
-Output ONLY the translated Persian text, nothing else."""
+Output ONLY the translated Persian text with its markdown formatting, nothing else."""
 
     def _get_translation_prompt(
         self,
@@ -522,14 +526,70 @@ Output ONLY the translated Persian text, nothing else."""
         else:
             return self.MODELS["primary"]
 
+    # Class-level pricing cache: {model_id: {"input": ..., "output": ..., "_ts": ...}}
+    _pricing_cache: dict = {}
+    _PRICING_CACHE_TTL = 300  # 5 minutes
+
+    async def _get_model_pricing(self, model: str) -> dict:
+        """
+        Get per-1M-token pricing for a model.
+        Checks in-memory cache (5-min TTL), then DB, then falls back to TOKEN_PRICES.
+        """
+        now = time.time()
+        cached = self._pricing_cache.get(model)
+        if cached and (now - cached["_ts"]) < self._PRICING_CACHE_TTL:
+            return {"input": cached["input"], "output": cached["output"]}
+
+        # Try DB
+        try:
+            from app.database import get_db
+            from app.models.translation_model import TranslationModel
+
+            async with get_db() as db:
+                result = await db.execute(
+                    select(TranslationModel).where(TranslationModel.model_id == model)
+                )
+                tm = result.scalar_one_or_none()
+                if tm:
+                    prices = {
+                        "input": float(tm.pricing_prompt),
+                        "output": float(tm.pricing_completion),
+                    }
+                    self._pricing_cache[model] = {**prices, "_ts": now}
+                    return prices
+        except Exception as e:
+            logger.debug(f"DB pricing lookup failed for {model}: {e}")
+
+        # Fall back to hardcoded
+        prices = TOKEN_PRICES.get(model, DEFAULT_TOKEN_PRICE)
+        self._pricing_cache[model] = {**prices, "_ts": now}
+        return prices
+
+    async def _calculate_cost_async(
+        self,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+    ) -> Decimal:
+        """Calculate cost using DB pricing (async)."""
+        prices = await self._get_model_pricing(model)
+        input_cost = (input_tokens / 1_000_000) * prices["input"]
+        output_cost = (output_tokens / 1_000_000) * prices["output"]
+        return Decimal(str(round(input_cost + output_cost, 6)))
+
     def _calculate_cost(
         self,
         model: str,
         input_tokens: int,
         output_tokens: int
     ) -> Decimal:
-        """Calculate the cost of a translation in USD."""
-        prices = TOKEN_PRICES.get(model, DEFAULT_TOKEN_PRICE)
+        """Calculate the cost of a translation in USD (sync fallback)."""
+        # Check cache first
+        cached = self._pricing_cache.get(model)
+        if cached:
+            prices = {"input": cached["input"], "output": cached["output"]}
+        else:
+            prices = TOKEN_PRICES.get(model, DEFAULT_TOKEN_PRICE)
 
         input_cost = (input_tokens / 1_000_000) * prices["input"]
         output_cost = (output_tokens / 1_000_000) * prices["output"]

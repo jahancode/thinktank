@@ -27,36 +27,85 @@ TEMPLATES_DIR = BASE_DIR / "templates" / "pdf"
 STATIC_DIR = BASE_DIR / "static"
 FONTS_DIR = STATIC_DIR / "fonts"
 
-# Regex for markdown images: ![alt](url)
+# Regex patterns
 _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+_MD_HEADING_RE = re.compile(r"^(#{1,4})\s+(.+)$", re.MULTILINE)
+_MD_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+_MD_ITALIC_RE = re.compile(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)")
 
 
-def _markdown_images(text: str) -> Markup:
-    """Jinja2 filter: convert markdown images to HTML <img> and newlines to <br>."""
+def _markdown_to_html(text: str) -> Markup:
+    """Jinja2 filter: convert markdown to HTML (headings, images, bold, italic, line breaks)."""
     from markupsafe import escape
 
-    # Split around markdown images, converting them to <figure><img></figure>
-    parts: list[str] = []
-    last_end = 0
-    for m in _MD_IMAGE_RE.finditer(text):
-        # Escape the plain-text portion before this image
-        before = str(escape(text[last_end:m.start()]))
-        parts.append(before)
-        alt = str(escape(m.group(1)))
-        src = str(escape(m.group(2)))
-        parts.append(
-            f'</p><figure class="pdf-figure">'
-            f'<img src="{src}" alt="{alt}">'
-            f"</figure><p>"
-        )
-        last_end = m.end()
-    # Escape remaining text
-    parts.append(str(escape(text[last_end:])))
+    # Process line by line to handle headings and block-level elements
+    lines = text.split("\n")
+    html_parts: list[str] = []
+    in_paragraph = False
 
-    html = "".join(parts)
-    # Convert single newlines to <br>
-    html = html.replace("\n", "<br>")
-    return Markup(html)
+    for line in lines:
+        stripped = line.strip()
+
+        # Empty line = paragraph break
+        if not stripped:
+            if in_paragraph:
+                html_parts.append("</p>")
+                in_paragraph = False
+            continue
+
+        # Heading: # Title, ## Subtitle, ### Sub-subtitle
+        heading_match = _MD_HEADING_RE.match(stripped)
+        if heading_match:
+            if in_paragraph:
+                html_parts.append("</p>")
+                in_paragraph = False
+            level = len(heading_match.group(1))
+            heading_text = str(escape(heading_match.group(2)))
+            heading_text = _inline_format(heading_text)
+            html_parts.append(f"<h{level} class=\"pdf-heading\">{heading_text}</h{level}>")
+            continue
+
+        # Image-only line: ![alt](src)
+        img_match = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)$", stripped)
+        if img_match:
+            if in_paragraph:
+                html_parts.append("</p>")
+                in_paragraph = False
+            alt = str(escape(img_match.group(1)))
+            src = str(escape(img_match.group(2)))
+            html_parts.append(
+                f'<figure class="pdf-figure">'
+                f'<img src="{src}" alt="{alt}">'
+                f"</figure>"
+            )
+            continue
+
+        # Normal text line
+        escaped_line = str(escape(stripped))
+        # Handle inline images
+        escaped_line = _MD_IMAGE_RE.sub(
+            lambda m: f'</p><figure class="pdf-figure"><img src="{escape(m.group(2))}" alt="{escape(m.group(1))}"></figure><p>',
+            escaped_line,
+        )
+        escaped_line = _inline_format(escaped_line)
+
+        if not in_paragraph:
+            html_parts.append(f"<p>{escaped_line}")
+            in_paragraph = True
+        else:
+            html_parts.append(f"<br>{escaped_line}")
+
+    if in_paragraph:
+        html_parts.append("</p>")
+
+    return Markup("\n".join(html_parts))
+
+
+def _inline_format(text: str) -> str:
+    """Apply inline markdown formatting (bold, italic)."""
+    text = _MD_BOLD_RE.sub(r"<strong>\1</strong>", text)
+    text = _MD_ITALIC_RE.sub(r"<em>\1</em>", text)
+    return text
 
 
 class PDFGeneratorService:
@@ -70,7 +119,7 @@ class PDFGeneratorService:
             loader=FileSystemLoader(str(TEMPLATES_DIR)),
             autoescape=True,
         )
-        self.jinja_env.filters["markdown_images"] = _markdown_images
+        self.jinja_env.filters["markdown_images"] = _markdown_to_html
         self.minio_client = Minio(
             settings.minio_endpoint,
             access_key=settings.minio_access_key,

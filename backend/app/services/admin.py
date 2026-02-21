@@ -1,18 +1,21 @@
 """
 Admin service with real database queries for dashboard stats,
-user management, crawler control, and cost analytics.
+user management, crawler control, cost analytics, and model management.
 """
 
 from datetime import datetime, timedelta
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import select, func, and_, update
+import httpx
+from sqlalchemy import select, func, and_, update, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.user import User, SubscriptionTier, UserRole
 from app.models.report import Report, ReportStatus
 from app.models.source import Source
+from app.models.translation_model import TranslationModel
 from app.utils.logger import logger
 
 
@@ -386,4 +389,196 @@ async def ban_user(db: AsyncSession, user_id: str, reason: str) -> dict:
     return {
         "success": True,
         "message": f"User {user.email} has been banned",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Translation model management
+# ---------------------------------------------------------------------------
+
+async def list_translation_models(db: AsyncSession) -> dict:
+    """List all admin-managed translation models ordered by sort_order."""
+    result = await db.execute(
+        select(TranslationModel).order_by(TranslationModel.sort_order)
+    )
+    models = result.scalars().all()
+
+    data = [
+        {
+            "id": str(m.id),
+            "model_id": m.model_id,
+            "display_name": m.display_name,
+            "provider": m.provider,
+            "pricing_prompt": float(m.pricing_prompt),
+            "pricing_completion": float(m.pricing_completion),
+            "context_length": m.context_length,
+            "is_enabled": m.is_enabled,
+            "is_free": m.is_free,
+            "sort_order": m.sort_order,
+            "created_at": m.created_at.isoformat() if m.created_at else None,
+            "updated_at": m.updated_at.isoformat() if m.updated_at else None,
+        }
+        for m in models
+    ]
+
+    return {"success": True, "data": data}
+
+
+async def fetch_openrouter_models(search: Optional[str] = None) -> dict:
+    """Fetch available models from OpenRouter API and filter by search term."""
+    api_key = settings.openai_api_key
+    headers = {}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(
+                "https://openrouter.ai/api/v1/models",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            raw_models = resp.json().get("data", [])
+    except Exception as e:
+        logger.error(f"Failed to fetch OpenRouter models: {e}")
+        return {"success": False, "message": f"Failed to fetch from OpenRouter: {e}"}
+
+    results = []
+    for m in raw_models:
+        model_id = m.get("id", "")
+
+        # Filter to text models only (skip image/audio/embedding)
+        arch = m.get("architecture", {})
+        modality = arch.get("modality", "") if isinstance(arch, dict) else ""
+        # Include if modality contains "text" output or is unspecified
+        if modality and "text" not in modality:
+            continue
+
+        pricing = m.get("pricing", {}) or {}
+        prompt_price = float(pricing.get("prompt", 0) or 0) * 1_000_000
+        completion_price = float(pricing.get("completion", 0) or 0) * 1_000_000
+
+        entry = {
+            "id": model_id,
+            "name": m.get("name", model_id),
+            "provider": model_id.split("/")[0] if "/" in model_id else "unknown",
+            "pricing_prompt": round(prompt_price, 6),
+            "pricing_completion": round(completion_price, 6),
+            "context_length": m.get("context_length"),
+            "is_free": prompt_price == 0 and completion_price == 0,
+        }
+
+        if search:
+            search_lower = search.lower()
+            if (
+                search_lower not in model_id.lower()
+                and search_lower not in entry["name"].lower()
+                and search_lower not in entry["provider"].lower()
+            ):
+                continue
+
+        results.append(entry)
+
+    # Sort: free first, then by provider+name
+    results.sort(key=lambda x: (not x["is_free"], x["provider"], x["name"]))
+
+    return {"success": True, "data": results}
+
+
+async def add_translation_model(db: AsyncSession, body: dict) -> dict:
+    """Add a translation model or re-enable it if it already exists."""
+    model_id = body["model_id"]
+
+    # Check if already exists
+    result = await db.execute(
+        select(TranslationModel).where(TranslationModel.model_id == model_id)
+    )
+    existing = result.scalar_one_or_none()
+
+    if existing:
+        # Re-enable
+        existing.is_enabled = True
+        existing.display_name = body.get("display_name", existing.display_name)
+        existing.pricing_prompt = body.get("pricing_prompt", existing.pricing_prompt)
+        existing.pricing_completion = body.get("pricing_completion", existing.pricing_completion)
+        existing.context_length = body.get("context_length", existing.context_length)
+        existing.is_free = body.get("is_free", existing.is_free)
+        await db.flush()
+        return {
+            "success": True,
+            "message": f"Model {model_id} re-enabled",
+            "data": {"id": str(existing.id), "model_id": existing.model_id},
+        }
+
+    # Determine next sort_order
+    max_order = (await db.execute(
+        select(func.max(TranslationModel.sort_order))
+    )).scalar() or 0
+
+    provider = model_id.split("/")[0] if "/" in model_id else "unknown"
+
+    new_model = TranslationModel(
+        model_id=model_id,
+        display_name=body.get("display_name", model_id),
+        provider=provider,
+        pricing_prompt=body.get("pricing_prompt", 0),
+        pricing_completion=body.get("pricing_completion", 0),
+        context_length=body.get("context_length"),
+        is_enabled=True,
+        is_free=body.get("is_free", False),
+        sort_order=max_order + 1,
+    )
+    db.add(new_model)
+    await db.flush()
+
+    return {
+        "success": True,
+        "message": f"Model {model_id} added",
+        "data": {"id": str(new_model.id), "model_id": new_model.model_id},
+    }
+
+
+async def update_translation_model(db: AsyncSession, model_uuid: str, body: dict) -> dict:
+    """Partially update a translation model's settings."""
+    result = await db.execute(
+        select(TranslationModel).where(TranslationModel.id == UUID(model_uuid))
+    )
+    model = result.scalar_one_or_none()
+
+    if not model:
+        return {"success": False, "message": "Model not found"}
+
+    allowed_fields = {
+        "display_name", "is_enabled", "is_free",
+        "pricing_prompt", "pricing_completion", "sort_order",
+    }
+    for key, value in body.items():
+        if key in allowed_fields:
+            setattr(model, key, value)
+
+    await db.flush()
+
+    return {
+        "success": True,
+        "message": f"Model {model.model_id} updated",
+    }
+
+
+async def delete_translation_model(db: AsyncSession, model_uuid: str) -> dict:
+    """Delete a translation model."""
+    result = await db.execute(
+        select(TranslationModel).where(TranslationModel.id == UUID(model_uuid))
+    )
+    model = result.scalar_one_or_none()
+
+    if not model:
+        return {"success": False, "message": "Model not found"}
+
+    model_id = model.model_id
+    await db.delete(model)
+    await db.flush()
+
+    return {
+        "success": True,
+        "message": f"Model {model_id} deleted",
     }

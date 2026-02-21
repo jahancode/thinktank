@@ -63,6 +63,22 @@ def _load_parsers():
         import app.crawler.parsers.carnegie  # noqa: F401
     except ImportError:
         pass
+    try:
+        import app.crawler.parsers.fdd  # noqa: F401
+    except ImportError:
+        pass
+    try:
+        import app.crawler.parsers.americanprogress  # noqa: F401
+    except ImportError:
+        pass
+    try:
+        import app.crawler.parsers.piie  # noqa: F401
+    except ImportError:
+        pass
+    try:
+        import app.crawler.parsers.wilson  # noqa: F401
+    except ImportError:
+        pass
 
 
 # Load parsers on module import
