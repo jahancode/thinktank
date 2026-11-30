@@ -47,7 +47,8 @@ export function useReport(reportId: string | undefined) {
     queryKey: ['report', reportId],
     queryFn: () => getReport(reportId!),
     enabled: !!reportId,
-    staleTime: 10 * 60 * 1000, // 10 minutes
+    staleTime: 10 * 60 * 1000,
+    refetchInterval: query => query.state.data?.status === "processing" ? 5000 : false,
   });
 }
 
@@ -92,7 +93,7 @@ export function useRecommendedReports(limit: number = 10) {
   return useQuery({
     queryKey: ['reports', 'recommended', limit],
     queryFn: () => getRecommendedReports(limit),
-    staleTime: 10 * 60 * 1000, // 10 minutes
+    staleTime: 10 * 60 * 1000,
   });
 }
 
@@ -195,18 +196,8 @@ export function useDownloadPdf() {
 /**
  * Start polling a report's data until its status or content changes.
  */
-function pollReport(queryClient: ReturnType<typeof useQueryClient>, reportId: string, maxAttempts = 30) {
-  let attempt = 0;
-  const interval = setInterval(() => {
-    attempt++;
-    queryClient.invalidateQueries({ queryKey: ['report', reportId] });
-    if (attempt >= maxAttempts) {
-      clearInterval(interval);
-    }
-  }, 5000); // Poll every 5 seconds
-
-  // Return cleanup function
-  return () => clearInterval(interval);
+function pollReport(queryClient: ReturnType<typeof useQueryClient>, reportId: string) {
+  queryClient.invalidateQueries({ queryKey: ['report', reportId] });
 }
 
 /**
@@ -223,7 +214,7 @@ export function useFetchContent() {
         duration: 10000,
       });
       // Poll report data every 5s until content changes (up to 2.5 min)
-      pollReport(queryClient, reportId, 30);
+      pollReport(queryClient, reportId);
     },
     onError: () => {
       toast.error('خطا', { description: 'دریافت متن کامل با مشکل مواجه شد' });
@@ -246,7 +237,7 @@ export function useRequestTranslation() {
         duration: 10000,
       });
       // Poll report data every 5s until translation completes (up to 5 min)
-      pollReport(queryClient, reportId, 60);
+      pollReport(queryClient, reportId);
     },
     onError: () => {
       toast.error('خطا', { description: 'درخواست ترجمه با مشکل مواجه شد' });

@@ -1,423 +1,369 @@
-"""
-Authentication service for user registration, login, and JWT management.
-Complete implementation with token rotation, revocation, and password reset.
-"""
+"""Database-backed authentication with atomic refresh rotation."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from typing import Optional
-from uuid import uuid4, UUID
-from jose import JWTError, jwt
+from uuid import UUID, uuid4
 import bcrypt
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
-
+import asyncio
+import jwt
+from jwt import InvalidTokenError as JWTError
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from app.config import settings
+from app.database import get_db
 from app.models.user import User
+from app.models.release import AuthSession
 from app.schemas.user import UserCreate, UserLogin, TokenResponse
-from app.utils.redis_client import get_redis
-from app.utils.logger import logger
 
-
-# Token type constants
 TOKEN_TYPE_ACCESS = "access"
 TOKEN_TYPE_REFRESH = "refresh"
 TOKEN_TYPE_PASSWORD_RESET = "password_reset"
 
-# Redis key prefixes
-REDIS_PREFIX_REFRESH_TOKEN = "refresh_token:"
-REDIS_PREFIX_REVOKED_TOKEN = "revoked_token:"
-REDIS_PREFIX_RESET_TOKEN = "reset_token:"
+
+def now():
+    return datetime.now(timezone.utc)
 
 
 def hash_password(password: str) -> str:
-    """Hash a password using bcrypt."""
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    if not 8 <= len(password) or len(password.encode("utf8")) > 72:
+        raise HTTPException(
+            422,
+            "Password must contain at least 8 characters and at most 72 UTF-8 bytes",
+        )
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a password against its hash."""
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    try:
+        return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+    except (ValueError, TypeError):
+        return False
 
 
 def create_access_token(data: dict) -> str:
-    """Create a JWT access token."""
-    to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=settings.access_token_expire_minutes)
-    to_encode.update({
-        "exp": expire,
-        "iat": datetime.utcnow(),
-        "type": TOKEN_TYPE_ACCESS,
-    })
-    return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return jwt.encode(
+        {
+            **data,
+            "iat": now(),
+            "exp": now() + timedelta(minutes=settings.access_token_expire_minutes),
+            "type": TOKEN_TYPE_ACCESS,
+            "jti": str(uuid4()),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
 
 
 def create_refresh_token(data: dict) -> tuple[str, str]:
-    """
-    Create a JWT refresh token with a unique JTI.
-    Returns tuple of (token, jti).
-    """
-    to_encode = data.copy()
     jti = str(uuid4())
-    expire = datetime.utcnow() + timedelta(days=settings.refresh_token_expire_days)
-
-    to_encode.update({
-        "exp": expire,
-        "iat": datetime.utcnow(),
-        "type": TOKEN_TYPE_REFRESH,
-        "jti": jti,
-    })
-
-    token = jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
-    return token, jti
+    return jwt.encode(
+        {
+            **data,
+            "iat": now(),
+            "exp": now() + timedelta(days=settings.refresh_token_expire_days),
+            "type": TOKEN_TYPE_REFRESH,
+            "jti": jti,
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    ), jti
 
 
 def create_password_reset_token(email: str) -> str:
-    """Create a password reset token."""
-    expire = datetime.utcnow() + timedelta(hours=1)
-    to_encode = {
-        "sub": email,
-        "exp": expire,
-        "iat": datetime.utcnow(),
-        "type": TOKEN_TYPE_PASSWORD_RESET,
-        "jti": str(uuid4()),
-    }
-    return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    return jwt.encode(
+        {
+            "sub": email,
+            "exp": now() + timedelta(hours=1),
+            "type": TOKEN_TYPE_PASSWORD_RESET,
+            "jti": str(uuid4()),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+
+
+def decode(token, purpose):
+    try:
+        payload = jwt.decode(
+            token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
+        )
+        return (
+            payload if payload.get("type") == purpose and payload.get("sub") else None
+        )
+    except JWTError:
+        return None
 
 
 def verify_access_token(token: str) -> Optional[dict]:
-    """Verify and decode an access token."""
-    try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm]
-        )
+    return decode(token, TOKEN_TYPE_ACCESS)
 
-        if payload.get("type") != TOKEN_TYPE_ACCESS:
-            logger.warning("Invalid token type for access token")
-            return None
 
-        return payload
-    except JWTError as e:
-        logger.warning(f"JWT verification failed: {e}")
-        return None
+def digest(token):
+    return sha256(token.encode()).hexdigest()
 
 
 async def verify_refresh_token(token: str) -> Optional[dict]:
-    """Verify and decode a refresh token, checking revocation."""
-    try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm]
-        )
-
-        if payload.get("type") != TOKEN_TYPE_REFRESH:
-            logger.warning("Invalid token type for refresh token")
-            return None
-
-        # Check if token is revoked
-        jti = payload.get("jti")
-        if jti:
-            redis = await get_redis()
-            is_revoked = await redis.exists(f"{REDIS_PREFIX_REVOKED_TOKEN}{jti}")
-            if is_revoked:
-                logger.warning(f"Refresh token {jti} has been revoked")
-                return None
-
-        return payload
-    except JWTError as e:
-        logger.warning(f"JWT verification failed: {e}")
-        return None
-
-
-async def register_user(db: AsyncSession, user_data: UserCreate) -> TokenResponse:
-    """Register a new user."""
-    # Check if user already exists
-    result = await db.execute(
-        select(User).where(User.email == user_data.email)
-    )
-    existing_user = result.scalar_one_or_none()
-
-    if existing_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
-        )
-
-    # Create new user
-    user = User(
-        email=user_data.email,
-        password_hash=hash_password(user_data.password),
-        full_name=user_data.full_name,
-        is_verified=False,
-        quota_reset_at=datetime.utcnow() + timedelta(days=30),
-    )
-
-    db.add(user)
-    await db.commit()
-    await db.refresh(user)
-
-    logger.info(f"New user registered: {user.email}")
-
-    # Generate tokens
-    token_data = {
-        "sub": str(user.id),
-        "email": user.email,
-        "role": user.role.value,
-        "tier": user.subscription_tier.value,
-    }
-
-    access_token = create_access_token(token_data)
-    refresh_token, jti = create_refresh_token(token_data)
-
-    # Store refresh token in Redis
-    redis = await get_redis()
-    await redis.set(
-        f"{REDIS_PREFIX_REFRESH_TOKEN}{jti}",
-        str(user.id),
-        ttl=settings.refresh_token_expire_days * 24 * 60 * 60,
-    )
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        token_type="bearer",
-        expires_in=settings.access_token_expire_minutes * 60,
-    )
-
-
-async def login_user(db: AsyncSession, credentials: UserLogin) -> TokenResponse:
-    """Authenticate user and return JWT tokens."""
-    # Find user by email
-    result = await db.execute(
-        select(User).where(User.email == credentials.email)
-    )
-    user = result.scalar_one_or_none()
-
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # Verify password
-    if not user.password_hash or not verify_password(credentials.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # Check if user is active
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is inactive"
-        )
-
-    # Update last login
-    user.last_login_at = datetime.utcnow()
-    await db.commit()
-
-    logger.info(f"User logged in: {user.email}")
-
-    # Generate tokens
-    token_data = {
-        "sub": str(user.id),
-        "email": user.email,
-        "role": user.role.value,
-        "tier": user.subscription_tier.value,
-    }
-
-    access_token = create_access_token(token_data)
-    refresh_token, jti = create_refresh_token(token_data)
-
-    # Store refresh token in Redis
-    redis = await get_redis()
-    await redis.set(
-        f"{REDIS_PREFIX_REFRESH_TOKEN}{jti}",
-        str(user.id),
-        ttl=settings.refresh_token_expire_days * 24 * 60 * 60,
-    )
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        token_type="bearer",
-        expires_in=settings.access_token_expire_minutes * 60,
-    )
-
-
-async def refresh_access_token(refresh_token: str) -> TokenResponse:
-    """Refresh access token using refresh token with rotation."""
-    # Verify refresh token
-    payload = await verify_refresh_token(refresh_token)
+    payload = decode(token, TOKEN_TYPE_REFRESH)
     if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired refresh token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        return None
+    async with get_db() as db:
+        session = (
+            await db.execute(
+                select(AuthSession).where(
+                    AuthSession.token_hash == digest(token),
+                    AuthSession.purpose == "refresh",
+                    AuthSession.consumed_at.is_(None),
+                    AuthSession.expires_at > now(),
+                )
+            )
+        ).scalar_one_or_none()
+        return payload if session else None
 
-    # Revoke old refresh token (token rotation)
-    old_jti = payload.get("jti")
-    if old_jti:
-        redis = await get_redis()
-        await redis.set(
-            f"{REDIS_PREFIX_REVOKED_TOKEN}{old_jti}",
-            "revoked",
-            ttl=settings.refresh_token_expire_days * 24 * 60 * 60,
-        )
-        await redis.delete(f"{REDIS_PREFIX_REFRESH_TOKEN}{old_jti}")
 
-    # Generate new tokens
-    token_data = {
-        "sub": payload["sub"],
-        "email": payload["email"],
-        "role": payload["role"],
-        "tier": payload["tier"],
+async def issue_tokens(db, user):
+    data = {
+        "sub": str(user.id),
+        "email": user.email,
+        "role": user.role.value,
+        "tier": user.subscription_tier.value,
+        "ver": user.auth_version,
     }
-
-    access_token = create_access_token(token_data)
-    new_refresh_token, new_jti = create_refresh_token(token_data)
-
-    # Store new refresh token
-    redis = await get_redis()
-    await redis.set(
-        f"{REDIS_PREFIX_REFRESH_TOKEN}{new_jti}",
-        payload["sub"],
-        ttl=settings.refresh_token_expire_days * 24 * 60 * 60,
+    refresh, _ = create_refresh_token(data)
+    db.add(
+        AuthSession(
+            user_id=user.id,
+            token_hash=digest(refresh),
+            purpose="refresh",
+            expires_at=now() + timedelta(days=settings.refresh_token_expire_days),
+        )
     )
-
-    logger.info(f"Token refreshed for user: {payload['email']}")
-
+    await db.flush()
     return TokenResponse(
-        access_token=access_token,
-        refresh_token=new_refresh_token,
-        token_type="bearer",
+        access_token=create_access_token(data),
+        refresh_token=refresh,
         expires_in=settings.access_token_expire_minutes * 60,
     )
 
 
-async def revoke_refresh_token(refresh_token: str) -> None:
-    """Revoke a refresh token (logout)."""
-    try:
-        payload = jwt.decode(
-            refresh_token,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm]
-        )
+async def register_user(db, user_data: UserCreate):
+    email = str(user_data.email).lower()
+    if (
+        await db.execute(select(User.id).where(User.email == email))
+    ).scalar_one_or_none():
+        raise HTTPException(400, "Email already registered")
+    from app.services.quota import next_month
 
-        jti = payload.get("jti")
-        if jti:
-            redis = await get_redis()
-            await redis.set(
-                f"{REDIS_PREFIX_REVOKED_TOKEN}{jti}",
-                "revoked",
-                ttl=settings.refresh_token_expire_days * 24 * 60 * 60,
-            )
-            await redis.delete(f"{REDIS_PREFIX_REFRESH_TOKEN}{jti}")
-            logger.info(f"Refresh token revoked: {jti}")
-    except JWTError:
-        pass
-
-
-async def send_password_reset_email(db: AsyncSession, email: str) -> None:
-    """Send password reset email to user."""
-    result = await db.execute(
-        select(User).where(User.email == email)
+    user = User(
+        email=email,
+        password_hash=await asyncio.to_thread(hash_password, user_data.password),
+        full_name=user_data.full_name,
+        quota_reset_at=next_month(now()),
+        is_verified=False,
     )
-    user = result.scalar_one_or_none()
-
-    if not user:
-        logger.info(f"Password reset requested for non-existent email: {email}")
-        return
-
-    # Generate reset token
-    reset_token = create_password_reset_token(email)
-
-    # Store token in Redis (1 hour expiry)
-    redis = await get_redis()
-    token_key = f"{REDIS_PREFIX_RESET_TOKEN}{reset_token}"
-    await redis.set(token_key, str(user.id), ttl=3600)
-
-    # Log reset link (in production, send via email)
-    reset_link = f"http://localhost:3000/reset-password?token={reset_token}"
-    logger.info(f"Password reset link for {email}: {reset_link}")
-
-
-async def reset_password(db: AsyncSession, token: str, new_password: str) -> None:
-    """Reset user password using reset token."""
+    db.add(user)
     try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm]
+        await db.flush()
+        result = await issue_tokens(db, user)
+        await db.commit()
+        return result
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(400, "Email already registered")
+
+
+async def login_user(db, credentials: UserLogin):
+    user = (
+        await db.execute(
+            select(User).where(User.email == str(credentials.email).lower())
         )
+    ).scalar_one_or_none()
+    # Equal-cost hashing prevents trivial account enumeration by response timing.
+    if not user or not user.password_hash:
+        await asyncio.to_thread(bcrypt.hashpw, b"invalid-password", bcrypt.gensalt())
+        raise HTTPException(401, "Incorrect email or password")
+    if not await asyncio.to_thread(
+        verify_password, credentials.password, user.password_hash
+    ):
+        raise HTTPException(401, "Incorrect email or password")
+    if not user.is_active:
+        raise HTTPException(403, "Account is inactive")
+    user.last_login_at = now()
+    result = await issue_tokens(db, user)
+    await db.commit()
+    return result
 
-        if payload.get("type") != TOKEN_TYPE_PASSWORD_RESET:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid reset token"
+
+async def refresh_access_token(refresh_token: str):
+    payload = decode(refresh_token, TOKEN_TYPE_REFRESH)
+    if not payload:
+        raise HTTPException(401, "Invalid or expired refresh token")
+    async with get_db() as db:
+        # Conditional UPDATE is the single-use claim: concurrent requests cannot both win.
+        user_id = (
+            await db.execute(
+                update(AuthSession)
+                .where(
+                    AuthSession.token_hash == digest(refresh_token),
+                    AuthSession.purpose == "refresh",
+                    AuthSession.consumed_at.is_(None),
+                    AuthSession.expires_at > now(),
+                )
+                .values(consumed_at=now())
+                .returning(AuthSession.user_id)
             )
-
-        email = payload.get("sub")
-        if not email:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid reset token"
-            )
-
-        # Check if token exists in Redis
-        redis = await get_redis()
-        token_key = f"{REDIS_PREFIX_RESET_TOKEN}{token}"
-        user_id = await redis.get(token_key)
-
+        ).scalar_one_or_none()
         if not user_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Reset token has expired or already been used"
+            raise HTTPException(401, "Invalid or expired refresh token")
+        user = (
+            await db.execute(select(User).where(User.id == user_id).with_for_update())
+        ).scalar_one()
+        if not user.is_active or payload.get("ver", 0) != user.auth_version:
+            raise HTTPException(401, "Session no longer valid")
+        return await issue_tokens(db, user)
+
+
+async def revoke_refresh_token(refresh_token: str):
+    if not decode(refresh_token, TOKEN_TYPE_REFRESH):
+        return
+    async with get_db() as db:
+        await db.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.token_hash == digest(refresh_token),
+                AuthSession.purpose == "refresh",
             )
-
-        # Find user
-        result = await db.execute(
-            select(User).where(User.email == email)
-        )
-        user = result.scalar_one_or_none()
-
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found"
-            )
-
-        # Update password
-        user.password_hash = hash_password(new_password)
-        await db.commit()
-
-        # Delete token from Redis (one-time use)
-        await redis.delete(token_key)
-
-        logger.info(f"Password reset successful for user: {email}")
-
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset token"
+            .values(consumed_at=now())
         )
 
 
-async def verify_email(db: AsyncSession, user_id: UUID) -> None:
-    """Mark user's email as verified."""
-    result = await db.execute(
-        select(User).where(User.id == user_id)
+async def send_password_reset_email(db, email: str):
+    from app.services.email import send_password_reset_email as deliver
+
+    if not settings.resend_api_key:
+        raise HTTPException(503, "Password recovery email is temporarily unavailable")
+    user = (
+        await db.execute(
+            select(User).where(User.email == email.lower(), User.is_active == True)
+        )
+    ).scalar_one_or_none()
+    if not user:
+        return
+    token = create_password_reset_token(user.email)
+    session = AuthSession(
+        user_id=user.id,
+        token_hash=digest(token),
+        purpose="reset",
+        expires_at=now() + timedelta(hours=1),
     )
-    user = result.scalar_one_or_none()
-
-    if user:
-        user.is_verified = True
+    db.add(session)
+    await db.commit()
+    try:
+        await deliver(
+            user.email,
+            f"{settings.frontend_url}/reset-password?token={token}",
+            user.full_name,
+        )
+    except Exception:
+        # Delivery failure is not reported as success by the UI; token is invalidated.
+        session.consumed_at = now()
         await db.commit()
-        logger.info(f"Email verified for user: {user.email}")
+        raise HTTPException(503, "Password recovery email is temporarily unavailable")
+
+
+async def reset_password(db, token: str, new_password: str):
+    if not decode(token, TOKEN_TYPE_PASSWORD_RESET):
+        raise HTTPException(400, "Invalid or expired reset token")
+    password_hash = await asyncio.to_thread(hash_password, new_password)
+    user_id = (
+        await db.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.token_hash == digest(token),
+                AuthSession.purpose == "reset",
+                AuthSession.consumed_at.is_(None),
+                AuthSession.expires_at > now(),
+            )
+            .values(consumed_at=now())
+            .returning(AuthSession.user_id)
+        )
+    ).scalar_one_or_none()
+    if not user_id:
+        raise HTTPException(400, "Reset token has expired or already been used")
+    await db.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(password_hash=password_hash, auth_version=User.auth_version + 1)
+    )
+    await db.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user_id)
+        .values(consumed_at=now())
+    )
+    await db.commit()
+
+
+async def verify_email(db, user_id: UUID):
+    # Only invoked after consuming a verification token by the API.
+    await db.execute(update(User).where(User.id == user_id).values(is_verified=True))
+
+
+async def send_verification(db, user):
+    from app.services.email import send_verification_email
+
+    if not settings.resend_api_key:
+        raise HTTPException(503, "Email delivery is not configured")
+    if user.is_verified:
+        return
+    token = jwt.encode(
+        {
+            "sub": str(user.id),
+            "type": "verification",
+            "jti": str(uuid4()),
+            "exp": now() + timedelta(hours=24),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    db.add(
+        AuthSession(
+            user_id=user.id,
+            token_hash=digest(token),
+            purpose="verification",
+            expires_at=now() + timedelta(hours=24),
+        )
+    )
+    await db.commit()
+    try:
+        await send_verification_email(
+            user.email,
+            f"{settings.frontend_url}/verify-email?token={token}",
+            user.full_name,
+        )
+    except Exception:
+        raise HTTPException(
+            503, "Verification email delivery failed; please retry later"
+        )
+
+
+async def consume_verification(db, token):
+    if not decode(token, "verification"):
+        raise HTTPException(400, "Invalid or expired verification link")
+    user_id = (
+        await db.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.token_hash == digest(token),
+                AuthSession.purpose == "verification",
+                AuthSession.consumed_at.is_(None),
+                AuthSession.expires_at > now(),
+            )
+            .values(consumed_at=now())
+            .returning(AuthSession.user_id)
+        )
+    ).scalar_one_or_none()
+    if not user_id:
+        raise HTTPException(400, "Verification link expired or already used")
+    await verify_email(db, user_id)
+    await db.commit()

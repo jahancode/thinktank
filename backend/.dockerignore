@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.venv
+.venv-release
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.claude
+exports
+scripts/seed_browser_test.py
+scripts/smoke_ui.py
+*.pdf
+*.log
+celerybeat*
+.git

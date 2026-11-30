@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 """
 Source (think tank) model with crawler configuration.
 """
@@ -37,7 +39,9 @@ class Source(Base):
 
     # Basic info
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    slug: Mapped[str] = mapped_column(
+        String(100), unique=True, nullable=False, index=True
+    )
     base_url: Mapped[str] = mapped_column(Text, nullable=False)
     rss_url: Mapped[Optional[str]] = mapped_column(Text)
     logo_url: Mapped[Optional[str]] = mapped_column(Text)
@@ -80,10 +84,20 @@ class Source(Base):
     """
 
     # Status
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+        server_default=text("true"),
+    )
     last_crawled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     last_success_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    consecutive_failures: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
 
     # Metadata
     created_at: Mapped[datetime] = mapped_column(

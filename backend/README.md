@@ -2,11 +2,13 @@
 
 AI-powered platform for monitoring and translating think tank publications.
 
+Current release changes and remaining configuration: [RELEASE-IMPLEMENTATION.md](../RELEASE-IMPLEMENTATION.md). Production deployment: [deploy/README.md](../deploy/README.md).
+
 ## Quick Start
 
 ### Prerequisites
 
-- Python 3.11+
+- Python 3.13 (the tested runtime)
 - PostgreSQL 16
 - Redis 7
 - MinIO (for file storage)
@@ -20,13 +22,15 @@ cd backend
 
 2. Create virtual environment:
 ```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+python -m venv .venv-release
+source .venv-release/bin/activate  # On Windows: .venv-release\Scripts\Activate.ps1
 ```
 
 3. Install dependencies:
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.lock.txt
+# For development/tests, additionally install requirements-dev.txt with the runtime lock as a constraint.
+pip install -r requirements-dev.txt -c requirements.lock.txt
 ```
 
 4. Install Playwright browsers:

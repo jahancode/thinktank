@@ -73,3 +73,6 @@ celerybeat.pid
 .mypy_cache/
 .dmypy.json
 dmypy.json
+
+.venv-release/
+.env.production

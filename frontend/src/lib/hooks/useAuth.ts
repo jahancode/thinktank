@@ -14,7 +14,7 @@ export function useAuth() {
   const { data, refetch, isError } = useQuery({
     queryKey: ['currentUser'],
     queryFn: authApi.getCurrentUser,
-    enabled: authApi.isAuthenticated() && !user,
+    enabled: authApi.isAuthenticated(),
     retry: false,
   });
 

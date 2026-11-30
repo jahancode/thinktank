@@ -9,8 +9,8 @@ import type { UserResponse, SingleResponse } from '@/types/api';
  * Get current user's profile.
  */
 export async function getProfile(): Promise<UserResponse> {
-  const response = await apiClient.get<SingleResponse<UserResponse>>('/users/me');
-  return response.data.data;
+  const response = await apiClient.get<UserResponse>('/users/me');
+  return response.data;
 }
 
 /**
@@ -21,10 +21,11 @@ export async function updateProfile(data: {
   preferred_language?: string;
   digest_frequency?: string;
   timezone?: string;
+  notification_preferences?: Record<string, boolean>;
 }): Promise<UserResponse> {
-  const response = await apiClient.patch<SingleResponse<UserResponse>>(
+  const response = await apiClient.patch<UserResponse>(
     '/users/me',
     data
   );
-  return response.data.data;
+  return response.data;
 }

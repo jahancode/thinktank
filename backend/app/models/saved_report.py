@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Text, ForeignKey, UniqueConstraint
+from sqlalchemy import DateTime, Text, String, ForeignKey, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -19,7 +19,7 @@ class UserSavedReport(Base):
 
     __tablename__ = "user_saved_reports"
     __table_args__ = (
-        UniqueConstraint('user_id', 'report_id', name='uq_user_saved_reports'),
+        UniqueConstraint("user_id", "report_id", name="uq_user_saved_reports"),
     )
 
     # Primary key
@@ -43,6 +43,9 @@ class UserSavedReport(Base):
 
     # Optional notes
     notes: Mapped[Optional[str]] = mapped_column(Text)
+    folder: Mapped[str] = mapped_column(
+        String(100), default="default", server_default="default"
+    )
 
     # Metadata
     created_at: Mapped[datetime] = mapped_column(

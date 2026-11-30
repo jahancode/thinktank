@@ -10,7 +10,7 @@ from fastapi import HTTPException, status
 
 from app.models.tag import Tag, ReportTag
 from app.models.report import Report, ReportStatus
-from app.schemas.report import ReportResponse
+from app.schemas.report import ReportListItem as ReportResponse
 
 
 async def list_tags(db: AsyncSession, category: Optional[str] = None) -> list:

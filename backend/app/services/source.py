@@ -12,7 +12,7 @@ from fastapi import HTTPException, status
 from app.models.source import Source, SourceCategory
 from app.models.report import Report, ReportStatus
 from app.models.user import User
-from app.schemas.report import ReportResponse
+from app.schemas.report import ReportListItem as ReportResponse
 from app.utils.logger import logger
 
 
@@ -297,8 +297,8 @@ async def set_user_source_preference(
             detail="Source not found"
         )
 
-    # TODO: Update user_source_preferences table when implemented
-    # For now, just log and return success
+    user.source_preferences = {**(user.source_preferences or {}), str(source_id): {"is_favorite": is_favorite, "is_muted": is_muted}}
+    await db.commit()
     logger.info(
         f"User {user_id} set preference for source {source.name}: "
         f"favorite={is_favorite}, muted={is_muted}"

@@ -16,6 +16,7 @@ from app.models.user import User, SubscriptionTier, UserRole
 from app.models.report import Report, ReportStatus
 from app.models.source import Source
 from app.models.translation_model import TranslationModel
+from app.models.release import AISpend
 from app.utils.logger import logger
 
 
@@ -71,15 +72,8 @@ async def get_dashboard_stats(db: AsyncSession) -> dict:
         )
     )).scalar() or 0
 
-    # AI cost this month
-    monthly_cost = (await db.execute(
-        select(func.sum(Report.translation_cost)).where(
-            and_(
-                Report.translation_cost.isnot(None),
-                Report.created_at >= month_start,
-            )
-        )
-    )).scalar() or 0
+    monthly_cost = (await db.execute(select(func.sum(func.coalesce(AISpend.charged_usd,AISpend.reserved_usd)))
+        .where(AISpend.created_at >= month_start))).scalar() or 0
 
     # Active sources
     active_sources = (await db.execute(
@@ -281,78 +275,20 @@ async def trigger_crawler(db: AsyncSession, source_id: str) -> dict:
         }
 
 
-async def get_ai_costs(db: AsyncSession, period: str) -> dict:
-    """Get AI translation cost breakdown by period."""
-    now = datetime.utcnow()
-
-    if period == "day":
-        start = now - timedelta(days=1)
-    elif period == "week":
-        start = now - timedelta(days=7)
-    elif period == "month":
-        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    else:  # year
-        start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-
-    # Total cost
-    total_cost = (await db.execute(
-        select(func.sum(Report.translation_cost)).where(
-            and_(
-                Report.translation_cost.isnot(None),
-                Report.created_at >= start,
-            )
-        )
-    )).scalar() or 0
-
-    # Cost by model
-    model_costs_result = await db.execute(
-        select(
-            Report.translation_model,
-            func.sum(Report.translation_cost),
-            func.count(),
-        )
-        .where(
-            and_(
-                Report.translation_cost.isnot(None),
-                Report.created_at >= start,
-            )
-        )
-        .group_by(Report.translation_model)
-    )
-
-    by_model = {}
-    for model, cost, count in model_costs_result:
-        if model:
-            by_model[model] = {
-                "cost": float(cost or 0),
-                "translations": count,
-            }
-
-    # Translation count
-    total_translations = (await db.execute(
-        select(func.count()).select_from(Report).where(
-            and_(
-                Report.status == ReportStatus.TRANSLATED,
-                Report.created_at >= start,
-            )
-        )
-    )).scalar() or 0
-
-    return {
-        "success": True,
-        "data": {
-            "period": period,
-            "total_cost_usd": float(total_cost),
-            "total_translations": total_translations,
-            "by_model": by_model,
-        },
-    }
+async def get_ai_costs(db, period):
+    now=datetime.utcnow()
+    start=now-timedelta(days=1 if period=='day' else 7) if period in ('day','week') else now.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+    if period=='year': start=start.replace(month=1)
+    rows=(await db.execute(select(AISpend.model,func.sum(func.coalesce(AISpend.charged_usd,AISpend.reserved_usd)),func.count())
+        .where(AISpend.created_at>=start).group_by(AISpend.model))).all()
+    return {'success':True,'data':{'period':period,'total_cost_usd':sum(float(r[1] or 0) for r in rows),
+        'total_translations':sum(r[2] for r in rows),'by_model':{r[0]:{'cost':float(r[1] or 0),'translations':r[2]} for r in rows}}}
 
 
 async def update_user_tier(db: AsyncSession, user_id: str, tier: str) -> dict:
     """Update a user's subscription tier."""
     result = await db.execute(
-        select(User).where(User.id == UUID(user_id))
+        select(User).where(User.id == UUID(str(user_id)))
     )
     user = result.scalar_one_or_none()
 
@@ -374,7 +310,7 @@ async def update_user_tier(db: AsyncSession, user_id: str, tier: str) -> dict:
 async def ban_user(db: AsyncSession, user_id: str, reason: str) -> dict:
     """Ban a user account."""
     result = await db.execute(
-        select(User).where(User.id == UUID(user_id))
+        select(User).where(User.id == UUID(str(user_id)))
     )
     user = result.scalar_one_or_none()
 
@@ -581,4 +517,195 @@ async def delete_translation_model(db: AsyncSession, model_uuid: str) -> dict:
     return {
         "success": True,
         "message": f"Model {model_id} deleted",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Translation management
+# ---------------------------------------------------------------------------
+
+async def list_translations(
+    db: AsyncSession,
+    status_filter: Optional[str],
+    source_id: Optional[str],
+    page: int,
+    per_page: int,
+) -> dict:
+    """List reports with status filtering for translation management."""
+    from sqlalchemy.orm import selectinload
+
+    query = select(Report)
+
+    if status_filter:
+        try:
+            status_enum = ReportStatus(status_filter)
+            query = query.where(Report.status == status_enum)
+        except ValueError:
+            pass
+
+    if source_id:
+        query = query.where(Report.source_id == UUID(source_id))
+
+    # Count
+    count_q = select(func.count()).select_from(query.subquery())
+    total = (await db.execute(count_q)).scalar() or 0
+
+    # Paginate
+    offset = (page - 1) * per_page
+    query = (
+        query
+        .options(selectinload(Report.source))
+        .order_by(Report.created_at.desc())
+        .offset(offset)
+        .limit(per_page)
+    )
+
+    result = await db.execute(query)
+    reports = result.scalars().all()
+
+    data = [
+        {
+            "id": str(r.id),
+            "title_en": r.title_en,
+            "title_fa": r.title_fa,
+            "status": r.status.value if r.status else "pending",
+            "source_name": r.source.name if r.source else None,
+            "source_id": str(r.source_id) if r.source_id else None,
+            "word_count": r.word_count,
+            "translation_model": r.translation_model,
+            "translation_cost": float(r.translation_cost) if r.translation_cost else None,
+            "processing_error": r.processing_error,
+            "retry_count": r.retry_count,
+            "published_at": r.published_at.isoformat() if r.published_at else None,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in reports
+    ]
+
+    total_pages = (total + per_page - 1) // per_page
+
+    return {
+        "success": True,
+        "data": data,
+        "meta": {
+            "page": page,
+            "per_page": per_page,
+            "total": total,
+            "total_pages": total_pages,
+        },
+    }
+
+
+async def translate_report_direct(
+    db: AsyncSession, report_id: str, model: Optional[str] = None
+) -> dict:
+    """
+    Translate a single report directly (without Celery).
+    Runs the translation in-process.
+    """
+    result = await db.execute(
+        select(Report).where(Report.id == UUID(report_id))
+    )
+    report = result.scalar_one_or_none()
+
+    if not report:
+        return {"success": False, "message": "Report not found"}
+
+    if not report.title_en:
+        return {"success": False, "message": "Report has no English content"}
+
+    # Mark as processing
+    report.status = ReportStatus.PROCESSING
+    report.processing_error = None
+    await db.commit()
+
+    try:
+        from app.services.translation import get_translation_service
+
+        svc = get_translation_service()
+        tr = await svc.translate_report(
+            title_en=report.title_en,
+            content_en=report.content_en,
+            summary_en=report.summary_en,
+            tier="pro",
+            model_override=model,
+        )
+
+        if not tr.success:
+            report.status = ReportStatus.FAILED
+            report.processing_error = tr.error
+            report.retry_count += 1
+            await db.commit()
+            return {"success": False, "message": f"Translation failed: {tr.error}"}
+
+        report.title_fa = tr.title_fa
+        report.content_fa = tr.content_fa
+        report.summary_fa = tr.summary_fa
+        report.translation_model = tr.model_used
+        report.translation_cost = tr.cost_usd
+        report.status = ReportStatus.TRANSLATED
+        report.processing_error = None
+        await db.commit()
+
+        logger.info(
+            f"Translated report {report_id} with {tr.model_used}, "
+            f"cost=${tr.cost_usd}"
+        )
+
+        return {
+            "success": True,
+            "message": "Translation complete",
+            "model": tr.model_used,
+            "cost_usd": float(tr.cost_usd),
+            "input_tokens": tr.input_tokens,
+            "output_tokens": tr.output_tokens,
+        }
+    except Exception as e:
+        report.status = ReportStatus.FAILED
+        report.processing_error = str(e)
+        report.retry_count += 1
+        await db.commit()
+        logger.error(f"Translation failed for {report_id}: {e}")
+        return {"success": False, "message": str(e)}
+
+
+async def get_translation_queue_stats(db: AsyncSession) -> dict:
+    """Get overview of translation queue status."""
+    pending = (await db.execute(
+        select(func.count()).select_from(Report).where(
+            Report.status == ReportStatus.PENDING
+        )
+    )).scalar() or 0
+
+    processing = (await db.execute(
+        select(func.count()).select_from(Report).where(
+            Report.status == ReportStatus.PROCESSING
+        )
+    )).scalar() or 0
+
+    translated = (await db.execute(
+        select(func.count()).select_from(Report).where(
+            Report.status == ReportStatus.TRANSLATED
+        )
+    )).scalar() or 0
+
+    failed = (await db.execute(
+        select(func.count()).select_from(Report).where(
+            Report.status == ReportStatus.FAILED
+        )
+    )).scalar() or 0
+
+    total = (await db.execute(
+        select(func.count()).select_from(Report)
+    )).scalar() or 0
+
+    return {
+        "success": True,
+        "data": {
+            "total": total,
+            "pending": pending,
+            "processing": processing,
+            "translated": translated,
+            "failed": failed,
+        },
     }

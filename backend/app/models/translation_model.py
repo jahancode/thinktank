@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 """
 TranslationModel - admin-managed LLM models available for translation.
 """
@@ -19,7 +21,10 @@ class TranslationModel(Base):
     __tablename__ = "translation_models"
 
     id: Mapped[UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid4
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+        server_default=text("gen_random_uuid()"),
     )
 
     # OpenRouter model ID (e.g. "google/gemini-2.5-flash-lite")
@@ -34,22 +39,40 @@ class TranslationModel(Base):
 
     # Pricing per 1M tokens
     pricing_prompt: Mapped[float] = mapped_column(
-        Numeric(12, 6), nullable=False, default=0
+        Numeric(12, 6),
+        nullable=False,
+        default=0,
+        server_default=text("'0'::numeric"),
     )
     pricing_completion: Mapped[float] = mapped_column(
-        Numeric(12, 6), nullable=False, default=0
+        Numeric(12, 6),
+        nullable=False,
+        default=0,
+        server_default=text("'0'::numeric"),
     )
 
     context_length: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     is_enabled: Mapped[bool] = mapped_column(
-        Boolean, default=True, nullable=False, index=True
+        Boolean,
+        default=True,
+        nullable=False,
+        index=True,
+        server_default=text("true"),
     )
     is_free: Mapped[bool] = mapped_column(
-        Boolean, default=False, nullable=False
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default=text("false"),
     )
 
-    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sort_order: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

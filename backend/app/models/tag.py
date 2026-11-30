@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 """
 Tag models for categorization and report-tag relationships.
 """
@@ -27,7 +29,9 @@ class Tag(Base):
     # Bilingual names
     name_en: Mapped[str] = mapped_column(String(100), nullable=False)
     name_fa: Mapped[Optional[str]] = mapped_column(String(100))
-    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    slug: Mapped[str] = mapped_column(
+        String(100), unique=True, nullable=False, index=True
+    )
 
     # Category: 'region', 'topic', 'policy_area'
     category: Mapped[Optional[str]] = mapped_column(String(50), index=True)
@@ -38,7 +42,12 @@ class Tag(Base):
     )
 
     # Usage statistics
-    usage_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    usage_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
 
     # Metadata
     created_at: Mapped[datetime] = mapped_column(
@@ -67,10 +76,20 @@ class ReportTag(Base):
     )
 
     # AI-assigned confidence score
-    confidence: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    confidence: Mapped[float] = mapped_column(
+        Float,
+        default=1.0,
+        nullable=False,
+        server_default=text("'1'::double precision"),
+    )
 
     # Manual override flag
-    is_manual: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_manual: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default=text("false"),
+    )
 
     def __repr__(self) -> str:
         return f"<ReportTag report={self.report_id} tag={self.tag_id}>"

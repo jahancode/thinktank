@@ -5,6 +5,7 @@ import { Settings, User, Bell, CreditCard } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProfileForm } from '@/components/settings/ProfileForm';
 import { NotificationSettings } from '@/components/settings/NotificationSettings';
+import { InterestsForm } from '@/components/settings/InterestsForm';
 import { SubscriptionInfo } from '@/components/settings/SubscriptionInfo';
 
 /**
@@ -45,6 +46,7 @@ export default function SettingsPage() {
 
         <TabsContent value="profile" className="mt-6">
           <ProfileForm />
+          <InterestsForm />
         </TabsContent>
 
         <TabsContent value="notifications" className="mt-6">

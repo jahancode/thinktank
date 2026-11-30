@@ -22,6 +22,8 @@ export interface UserResponse {
   reports_viewed_this_month?: number;
   pdfs_downloaded_this_month?: number;
   quota_reset_at?: string;
+  notification_preferences?: Record<string, boolean>;
+  user_interests?: string[];
 }
 
 // Source types
@@ -58,6 +60,8 @@ export interface TagResponse extends TagBrief {
 
 // Report types
 export interface ReportListItem {
+  saved_folder?: string;
+  saved_notes?: string;
   id: string;
   source_id: string;
   title_en: string;

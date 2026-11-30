@@ -1,83 +1,45 @@
-"""
-Pytest configuration and fixtures for testing.
-"""
-
+"""Tests require an explicit, disposable database. Never derive a URL from production."""
+import os
 import pytest
-import asyncio
-from typing import AsyncGenerator
-from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-
+import pytest_asyncio
+from httpx import AsyncClient, ASGITransport
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from sqlalchemy.pool import NullPool
+from unittest.mock import AsyncMock, patch
 from app.main import app
 from app.database import Base, get_db_session
-from app.config import settings
 
-
-# Test database URL
-TEST_DATABASE_URL = settings.database_url.replace("/thinktank", "/thinktank_test")
-
-
-# Create test engine
-test_engine = create_async_engine(
-    TEST_DATABASE_URL,
-    echo=True,
-    pool_pre_ping=True,
-)
-
-# Create test session factory
-TestSessionLocal = async_sessionmaker(
-    test_engine,
-    class_=AsyncSession,
-    expire_on_commit=False,
-)
-
-
-@pytest.fixture(scope="session")
-def event_loop():
-    """Create an event loop for the test session."""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
-
-
-@pytest.fixture(scope="function")
-async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    """
-    Create a fresh database session for each test.
-    """
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    async with TestSessionLocal() as session:
+@pytest_asyncio.fixture
+async def db_session():
+    url = os.environ.get('TEST_DATABASE_URL')
+    if not url:
+        pytest.skip('Set TEST_DATABASE_URL to a migrated disposable database ending in _test')
+    parsed = make_url(url)
+    if not parsed.database or not parsed.database.endswith('_test'):
+        raise RuntimeError('Refusing to reset a database without the _test suffix')
+    engine = create_async_engine(url, poolclass=NullPool)
+    async with engine.begin() as conn:
+        tables = ', '.join('"'+t.name+'"' for t in Base.metadata.sorted_tables)
+        await conn.execute(text('TRUNCATE ' + tables + ' RESTART IDENTITY CASCADE'))
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
         yield session
-        await session.rollback()
+    await engine.dispose()
 
-    async with test_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-
-
-@pytest.fixture(scope="function")
-async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
-    """
-    Create an async HTTP client for testing API endpoints.
-    """
-
-    async def override_get_db():
+@pytest_asyncio.fixture
+async def client(db_session):
+    async def override():
         yield db_session
-
-    app.dependency_overrides[get_db_session] = override_get_db
-
-    async with AsyncClient(app=app, base_url="http://test") as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
-
+    app.dependency_overrides[get_db_session] = override
+    try:
+        with patch('app.middleware.rate_limit.RateLimitMiddleware._check_rate', AsyncMock(return_value=(True,50,0))):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as ac:
+                yield ac
+    finally:
+        app.dependency_overrides.clear()
 
 @pytest.fixture
 def sample_user_data():
-    """Sample user data for testing."""
-    return {
-        "email": "test@example.com",
-        "password": "TestPassword123!",
-        "full_name": "Test User",
-    }
+    return {'email':'test@example.com','password':'TestPassword123!','full_name':'Test User'}

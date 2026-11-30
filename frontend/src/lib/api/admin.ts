@@ -96,6 +96,31 @@ export async function triggerCrawler(
 }
 
 /**
+ * Get Celery task status.
+ */
+export interface TaskStatus {
+  task_id: string;
+  state: 'PENDING' | 'STARTED' | 'SUCCESS' | 'FAILURE' | 'RETRY';
+  result?: {
+    status?: string;
+    source?: string;
+    total_found?: number;
+    saved?: number;
+    skipped?: number;
+    error?: string;
+    [key: string]: unknown;
+  };
+  error?: string;
+}
+
+export async function getTaskStatus(taskId: string): Promise<TaskStatus> {
+  const response = await apiClient.get<TaskStatus>(
+    `/admin/crawler/task/${taskId}`
+  );
+  return response.data;
+}
+
+/**
  * Get AI translation costs.
  */
 export async function getAiCosts(
@@ -204,6 +229,105 @@ export async function deleteModel(id: string): Promise<{ success: boolean; messa
   const response = await apiClient.delete<{ success: boolean; message: string }>(
     `/admin/models/${id}`
   );
+  return response.data;
+}
+
+// ---------------------------------------------------------------------------
+// Translation management
+// ---------------------------------------------------------------------------
+
+export interface TranslationReport {
+  id: string;
+  title_en: string | null;
+  title_fa: string | null;
+  status: string;
+  source_name: string | null;
+  source_id: string | null;
+  word_count: number | null;
+  translation_model: string | null;
+  translation_cost: number | null;
+  processing_error: string | null;
+  retry_count: number;
+  published_at: string | null;
+  created_at: string | null;
+}
+
+export interface TranslationStats {
+  total: number;
+  pending: number;
+  processing: number;
+  translated: number;
+  failed: number;
+}
+
+/**
+ * List reports for translation management.
+ */
+export async function getTranslations(params?: {
+  status?: string;
+  source_id?: string;
+  page?: number;
+  per_page?: number;
+}): Promise<{
+  data: TranslationReport[];
+  meta: { page: number; per_page: number; total: number; total_pages: number };
+}> {
+  const urlParams = new URLSearchParams();
+  if (params?.status) urlParams.set('status', params.status);
+  if (params?.source_id) urlParams.set('source_id', params.source_id);
+  if (params?.page) urlParams.set('page', String(params.page));
+  if (params?.per_page) urlParams.set('per_page', String(params.per_page));
+
+  const qs = urlParams.toString();
+  const response = await apiClient.get<{
+    success: boolean;
+    data: TranslationReport[];
+    meta: { page: number; per_page: number; total: number; total_pages: number };
+  }>(`/admin/translations${qs ? `?${qs}` : ''}`);
+  return response.data;
+}
+
+/**
+ * Get translation queue stats.
+ */
+export async function getTranslationStats(): Promise<TranslationStats> {
+  const response = await apiClient.get<{
+    success: boolean;
+    data: TranslationStats;
+  }>('/admin/translations/stats');
+  return response.data.data;
+}
+
+/**
+ * Translate a single report.
+ */
+export async function translateReport(
+  reportId: string,
+  model?: string
+): Promise<{ success: boolean; message: string; model?: string; cost_usd?: number }> {
+  const params = model ? `?model=${encodeURIComponent(model)}` : '';
+  const response = await apiClient.post<{
+    success: boolean;
+    message: string;
+    model?: string;
+    cost_usd?: number;
+  }>(`/admin/translations/${reportId}/translate${params}`);
+  return response.data;
+}
+
+/**
+ * Translate a batch of pending reports.
+ */
+export async function translateBatch(body: {
+  source_id?: string;
+  model?: string;
+  limit?: number;
+}): Promise<{ success: boolean; message: string; queued: number }> {
+  const response = await apiClient.post<{
+    success: boolean;
+    message: string;
+    queued: number;
+  }>('/admin/translations/translate-batch', body);
   return response.data;
 }
 

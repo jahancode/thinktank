@@ -13,15 +13,56 @@ from app.crawler.manager import CrawlerManager
 
 
 def run_async(coro):
-    """Helper to run async code in sync Celery tasks."""
-    loop = asyncio.new_event_loop()
+    """Helper to run async code in sync Celery tasks.
+
+    Creates a fresh SQLAlchemy engine + session factory for the new event loop
+    and patches the database module so that ``get_db()`` / ``AsyncSessionLocal``
+    use this worker-local engine instead of the one created at import time
+    (which is bound to the FastAPI server's loop).
+    """
+    import sys
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+    from sqlalchemy.pool import NullPool
+    from app.config import settings
+    import app.database as db_module
+
+    # On Windows, ProactorEventLoop has issues with DNS resolution inside
+    # Celery workers.  Use SelectorEventLoop instead.
+    if sys.platform == "win32":
+        loop = asyncio.SelectorEventLoop()
+    else:
+        loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
+
+    # Replace 'localhost' with '127.0.0.1' to avoid DNS resolution issues
+    db_url = settings.database_url.replace("@localhost:", "@127.0.0.1:")
+
+    # Create a fresh engine for this worker's event loop
+    worker_engine = create_async_engine(
+        db_url,
+        echo=False,
+        poolclass=NullPool,
+    )
+    worker_session_factory = async_sessionmaker(
+        worker_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autocommit=False,
+        autoflush=False,
+    )
+
+    # Temporarily replace the global session factory & engine
+    original_engine = db_module.engine
+    original_session = db_module.AsyncSessionLocal
+    db_module.engine = worker_engine
+    db_module.AsyncSessionLocal = worker_session_factory
+
     try:
-        # Dispose existing engine connections to avoid event loop conflicts
-        from app.database import engine
-        loop.run_until_complete(engine.dispose())
         return loop.run_until_complete(coro)
     finally:
+        loop.run_until_complete(worker_engine.dispose())
+        db_module.engine = original_engine
+        db_module.AsyncSessionLocal = original_session
         loop.close()
 
 

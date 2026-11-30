@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuthStore } from '@/lib/stores/authStore';
 import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { notFound } from 'next/navigation';
@@ -24,6 +25,7 @@ export default function ReportDetailPage() {
   const params = useParams();
   const reportId = params.id as string;
 
+  const user = useAuthStore(s => s.user);
   // Track async operations that outlast the API call
   const [waitingForContent, setWaitingForContent] = useState(false);
   const [waitingForTranslation, setWaitingForTranslation] = useState(false);
@@ -46,7 +48,7 @@ export default function ReportDetailPage() {
 
     // Translation completed: status changed back to translated
     if (waitingForTranslation && prevStatus.current !== null) {
-      if (report.status === 'translated') {
+      if (report.status === 'translated' || report.status === 'failed') {
         setWaitingForTranslation(false);
       }
     }
@@ -96,13 +98,13 @@ export default function ReportDetailPage() {
   const handleFetchContent = () => {
     prevWordCount.current = report?.word_count || 0;
     setWaitingForContent(true);
-    fetchContentMutation.mutate(reportId);
+    fetchContentMutation.mutate(reportId, { onError: () => setWaitingForContent(false) });
   };
 
   const handleTranslate = (model?: string) => {
     prevStatus.current = report?.status || null;
     setWaitingForTranslation(true);
-    translateMutation.mutate({ reportId, model });
+    translateMutation.mutate({ reportId, model }, { onError: () => setWaitingForTranslation(false) });
   };
 
   // Loading state
@@ -150,8 +152,8 @@ export default function ReportDetailPage() {
         onSave={handleSave}
         onUnsave={handleUnsave}
         onDownloadPdf={report.status === 'translated' ? handleDownloadPdf : undefined}
-        onFetchContent={handleFetchContent}
-        onTranslate={handleTranslate}
+        onFetchContent={user?.role !== "user" ? handleFetchContent : undefined}
+        onTranslate={report.status !== "processing" && (report.status !== "translated" || user?.role !== "user") ? handleTranslate : undefined}
         availableModels={availableModels}
         isSaved={isSaved}
         isSaving={isSaving}

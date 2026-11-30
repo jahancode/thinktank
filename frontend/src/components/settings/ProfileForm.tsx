@@ -10,6 +10,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { toast } from 'sonner';
+import { updateProfile } from '@/lib/api/users';
+import { apiClient } from '@/lib/api/client';
 
 /**
  * Profile settings form component.
@@ -33,8 +35,8 @@ export function ProfileForm() {
     setIsSaving(true);
 
     try {
-      // TODO: Implement profile update API call
-      await new Promise((resolve) => setTimeout(resolve, 1000)); // Simulate API call
+      const updated = await updateProfile({ full_name: fullName });
+      useAuthStore.getState().setUser(updated);
       toast.success('پروفایل بروزرسانی شد', { description: 'تغییرات با موفقیت ذخیره شد' });
     } catch (error) {
       toast.error('خطا', { description: 'بروزرسانی پروفایل با مشکل مواجه شد' });
@@ -93,6 +95,7 @@ export function ProfileForm() {
             </div>
           </div>
 
+          {!user?.is_verified && <div className="space-y-2 border rounded p-3"><p>???? ?????? ????? ??????? ???? ????? ??? ?? ????? ????.</p><Button type="button" variant="outline" onClick={async()=>{try{await apiClient.post('/auth/verification');toast.success('????? ????? ????? ??');}catch{toast.error('????? ????? ????? ?????? ???');}}}>????? ?????</Button></div>}
           {/* Full Name */}
           <div className="space-y-2">
             <Label htmlFor="fullName">نام کامل</Label>

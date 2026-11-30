@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 """
 Notification model for user notifications.
 """
@@ -35,7 +37,11 @@ class Notification(Base):
 
     # Notification details
     type: Mapped[NotificationType] = mapped_column(
-        SQLEnum(NotificationType, name="notification_type"),
+        SQLEnum(
+            NotificationType,
+            name="notification_type",
+            values_callable=lambda x: [e.value for e in x],
+        ),
         nullable=False,
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -50,7 +56,13 @@ class Notification(Base):
     )
 
     # Read status
-    is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    is_read: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        index=True,
+        server_default=text("false"),
+    )
     sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     read_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 

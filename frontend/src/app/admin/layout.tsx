@@ -11,13 +11,18 @@ import {
   DollarSign,
   ArrowRight,
   Bot,
+  Languages,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils/cn';
 
 const adminNav = [
+  { href: "/admin/spending", label: "Spending", icon: DollarSign },
+  { href: "/admin/users", label: "Users", icon: Users },
+  { href: "/admin/sources", label: "Sources", icon: Globe },
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/crawlers', label: 'Crawlers', icon: Globe },
+  { href: '/admin/translations', label: 'Translations', icon: Languages },
   { href: '/admin/models', label: 'Models', icon: Bot },
 ];
 

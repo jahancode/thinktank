@@ -1,0 +1,92 @@
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set your public domain}
+    ports: ["80:80", "443:443"]
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data"]
+    depends_on: [api, web]
+    networks:
+      default:
+        ipv4_address: ${PROXY_IP:-172.30.240.10}
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      PUBLIC_TERMS_URL: ${PUBLIC_TERMS_URL:-}
+      PUBLIC_PRIVACY_URL: ${PUBLIC_PRIVACY_URL:-}
+    read_only: true
+    tmpfs: [/tmp, /app/.next/cache]
+  api: &backend
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env.production
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+asyncpg://thinktank:${POSTGRES_PASSWORD:?Set a database password}@db:5432/thinktank
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      TRUSTED_PROXY_IPS: '["${PROXY_IP:-172.30.240.10}"]'
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  worker:
+    <<: *backend
+    command: celery -A app.tasks.celery worker --loglevel=info --concurrency=2
+    healthcheck:
+      test: [CMD, celery, -A, app.tasks.celery, inspect, ping, --timeout=5]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+  beat:
+    <<: *backend
+    command: celery -A app.tasks.celery beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    healthcheck: {disable: true}
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: thinktank
+      POSTGRES_USER: thinktank
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U thinktank -d thinktank"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: ["redis_data:/data"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  minio:
+    image: minio/minio
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Set storage access key}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Set storage secret key}
+    volumes: ["minio_data:/data"]
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  caddy_data:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DEPLOY_SUBNET:-172.30.240.0/24}

@@ -14,7 +14,7 @@ router = APIRouter()
 
 @router.get("")
 async def list_tags(
-    category: str = Query(None, regex="^(region|topic|policy_area)$"),
+    category: str = Query(None, pattern="^(region|topic|policy_area)$"),
     db: AsyncSession = Depends(get_db_session),
 ):
     """
@@ -26,8 +26,8 @@ async def list_tags(
 @router.get("/{tag_slug}/reports")
 async def get_reports_by_tag(
     tag_slug: str,
-    page: int = 1,
-    per_page: int = 20,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db_session),
 ):
     """

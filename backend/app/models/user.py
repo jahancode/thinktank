@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 """
 User model with authentication, subscriptions, and quotas.
 """
@@ -14,7 +16,7 @@ from sqlalchemy import (
     DateTime,
     Enum as SQLEnum,
 )
-from sqlalchemy.dialects.postgresql import UUID, ARRAY
+from sqlalchemy.dialects.postgresql import UUID, ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -67,8 +69,12 @@ class User(Base):
     )
 
     # Authentication
-    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    password_hash: Mapped[Optional[str]] = mapped_column(String(255))  # NULL for OAuth users
+    email: Mapped[str] = mapped_column(
+        String(255), unique=True, nullable=False, index=True
+    )
+    password_hash: Mapped[Optional[str]] = mapped_column(
+        String(255)
+    )  # NULL for OAuth users
     full_name: Mapped[Optional[str]] = mapped_column(String(255))
     avatar_url: Mapped[Optional[str]] = mapped_column(String)
     role: Mapped[UserRole] = mapped_column(
@@ -80,6 +86,7 @@ class User(Base):
         ),
         default=UserRole.USER,
         nullable=False,
+        server_default=text("'user'::user_role"),
     )
 
     # Subscription
@@ -92,6 +99,7 @@ class User(Base):
         ),
         default=SubscriptionTier.FREE,
         nullable=False,
+        server_default=text("'free'::subscription_tier"),
     )
     subscription_status: Mapped[SubscriptionStatus] = mapped_column(
         SQLEnum(
@@ -102,14 +110,23 @@ class User(Base):
         ),
         default=SubscriptionStatus.ACTIVE,
         nullable=False,
+        server_default=text("'active'::subscription_status"),
     )
-    subscription_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    subscription_ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    subscription_started_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True)
+    )
+    subscription_ends_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True)
+    )
     stripe_customer_id: Mapped[Optional[str]] = mapped_column(String(255))
     stripe_subscription_id: Mapped[Optional[str]] = mapped_column(String(255))
 
     # Preferences
-    preferred_language: Mapped[str] = mapped_column(String(10), default="fa")
+    preferred_language: Mapped[str] = mapped_column(
+        String(10),
+        default="fa",
+        server_default=text("'fa'::character varying"),
+    )
     digest_frequency: Mapped[DigestFrequency] = mapped_column(
         SQLEnum(
             DigestFrequency,
@@ -119,13 +136,40 @@ class User(Base):
         ),
         default=DigestFrequency.DAILY,
         nullable=False,
+        server_default=text("'daily'::digest_frequency"),
     )
-    timezone: Mapped[str] = mapped_column(String(50), default="Asia/Tehran")
+    timezone: Mapped[str] = mapped_column(
+        String(50),
+        default="Asia/Tehran",
+        server_default=text("'Asia/Tehran'::character varying"),
+    )
+    auth_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    user_interests: Mapped[list[str]] = mapped_column(
+        ARRAY(String), default=list, server_default="{}"
+    )
+    notification_preferences: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
+    source_preferences: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
 
     # Quotas (reset monthly)
-    reports_viewed_this_month: Mapped[int] = mapped_column(Integer, default=0)
-    pdfs_downloaded_this_month: Mapped[int] = mapped_column(Integer, default=0)
-    api_calls_this_month: Mapped[int] = mapped_column(Integer, default=0)
+    reports_viewed_this_month: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default=text("0"),
+    )
+    pdfs_downloaded_this_month: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default=text("0"),
+    )
+    api_calls_this_month: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default=text("0"),
+    )
     quota_reset_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
     # OAuth
@@ -134,12 +178,26 @@ class User(Base):
     # Telegram integration
     telegram_chat_id: Mapped[Optional[int]] = mapped_column(BigInteger)
     telegram_username: Mapped[Optional[str]] = mapped_column(String(255))
-    telegram_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    telegram_verified: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+    )
 
     # Metadata
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+        server_default=text("true"),
+    )
+    is_verified: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default=text("false"),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

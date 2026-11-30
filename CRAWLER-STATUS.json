@@ -1,0 +1,899 @@
+{
+  "checked_at": "2026-11-16T20:03:46.706154+00:00",
+  "method": "one page, max six HTTP requests, 90s per source; working requires a body of at least 150 words",
+  "results": [
+    {
+      "source": "aei",
+      "status": "failed",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://news.google.com/rss/search",
+          "status": 200
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked",
+        "failed"
+      ],
+      "error": "Optional Google News URL decoder is not installed in the supported runtime; direct AEI feed returned 403 during investigation."
+    },
+    {
+      "source": "americanprogress",
+      "status": "working",
+      "reports": 4,
+      "full_reports": 3,
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://drak417ous-dsn.algolia.net/1/indexes/prod_searchable_posts/query",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.americanprogress.org/article/the-state-of-safe-leave-2/"
+        },
+        {
+          "method": "GET",
+          "url": "https://www.americanprogress.org/article/americans-want-action-on-government-corruption-heres-where-to-start/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.americanprogress.org/article/reducing-private-credit-risks-before-they-trigger-a-crisis/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.americanprogress.org/article/working-class-voters-shifted-toward-democratic-and-independent-candidates-in-nearly-every-2026-senate-race/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.americanprogress.org/es/article/resumen-ejecutivo-construyendo-una-agenda-anticorrupcion-para-restaurar-la-fe-en-el-gobierno-estadounidense/",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.americanprogress.org/article/americans-want-action-on-government-corruption-heres-where-to-start/",
+          "title": "Americans want action on government corruption. Here’s where to start.",
+          "words": 25,
+          "date": "2026-11-13 00:00:00",
+          "authors": []
+        },
+        {
+          "url": "https://www.americanprogress.org/article/reducing-private-credit-risks-before-they-trigger-a-crisis/",
+          "title": "Reducing Private Credit Risks Before They Trigger a Crisis",
+          "words": 2788,
+          "date": "2026-11-13 00:00:00",
+          "authors": [
+            "Alexandra Thornton"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "atlantic-council",
+      "status": "failed",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.atlanticcouncil.org/wp-json/wp/v2/posts"
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "failed",
+        "working"
+      ]
+    },
+    {
+      "source": "brookings",
+      "status": "working",
+      "reports": 3,
+      "full_reports": 3,
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://xgc391w2we-dsn.algolia.net/1/indexes/prod_searchable_posts/query",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.brookings.edu/articles/five-plays-to-help-new-governors-jump-start-their-state-economies/"
+        },
+        {
+          "method": "GET",
+          "url": "https://jamanetwork.com/journals/jama-health-forum/fullarticle/2856465",
+          "status": 403
+        },
+        {
+          "method": "GET",
+          "url": "https://www.brookings.edu/articles/states-should-use-workforce-pell-to-back-stackable-pathways-that-pay-off/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.brookings.edu/articles/please-discuss-governing-in-washington-after-the-2026-midterms/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.brookings.edu/articles/state-owned-roads-transit-oriented-development/",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.brookings.edu/articles/states-should-use-workforce-pell-to-back-stackable-pathways-that-pay-off/",
+          "title": "States should use Workforce Pell to back stackable pathways that pay off | Brookings",
+          "words": 1595,
+          "date": "2026-11-13 14:42:49",
+          "authors": []
+        },
+        {
+          "url": "https://www.brookings.edu/articles/please-discuss-governing-in-washington-after-the-2026-midterms/",
+          "title": "Please Discuss ... governing in Washington after the 2026 midterms | Brookings",
+          "words": 6518,
+          "date": "2026-11-13 14:00:52",
+          "authors": []
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "carnegie",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://carnegieendowment.org/api/search",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://carnegieendowment.org/emissary/2026/11/korea-global-battery-race-partners",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://carnegieendowment.org/posts/2026/11/california-propositions-midterms-direct-democracy",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://carnegieendowment.org/emissary/2026/11/korea-global-battery-race-partners",
+          "title": "To Keep Its Second Place in the Global Battery Race, Seoul Needs More Teammates",
+          "words": 622,
+          "date": "2026-11-16 00:00:00",
+          "authors": [
+            "Darcie Draudt-Véjares",
+            "Milo McBride"
+          ]
+        },
+        {
+          "url": "https://carnegieendowment.org/posts/2026/11/california-propositions-midterms-direct-democracy",
+          "title": "California’s Direct Democracy and State Policymaking in the Midterms",
+          "words": 1467,
+          "date": "2026-11-13 00:00:00",
+          "authors": [
+            "Mark Baldassare",
+            "Ian Klaus"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "carnegie-europe",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://carnegieendowment.org/europe/strategic-europe",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://carnegieendowment.org/europe/strategic-europe/2026/11/taking-the-pulse-can-europe-fund-ukraine-without-russian-assets",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://carnegieendowment.org/europe/strategic-europe/2026/11/no-a-democratic-congress-wont-save-europe",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://carnegieendowment.org/europe/strategic-europe/2026/11/taking-the-pulse-can-europe-fund-ukraine-without-russian-assets",
+          "title": "Taking the Pulse: Can Europe Fund Ukraine Without Russian Assets?",
+          "words": 1479,
+          "date": "2026-11-12 00:00:00",
+          "authors": []
+        },
+        {
+          "url": "https://carnegieendowment.org/europe/strategic-europe/2026/11/no-a-democratic-congress-wont-save-europe",
+          "title": "No, A Democratic Congress Won’t Save Europe",
+          "words": 933,
+          "date": "2026-11-10 00:00:00",
+          "authors": [
+            "Rym Momtaz"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "cato",
+      "status": "failed",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.cato.org/commentary",
+          "status": 301
+        },
+        {
+          "method": "GET",
+          "url": "https://www.cato.org/search/category/commentary",
+          "status": 200
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked",
+        "failed"
+      ]
+    },
+    {
+      "source": "cfr",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.cfr.org/backgrounders",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.cfr.org/backgrounders/role-icc",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.cfr.org/backgrounders/un-general-assembly-unga-role",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.cfr.org/backgrounders/role-icc",
+          "title": "The Role of the International Criminal Court (ICC)",
+          "words": 4248,
+          "date": "2019-05-30 13:13:11-04:00",
+          "authors": [
+            "Mariel Ferragamo",
+            "Claire Klobucista"
+          ]
+        },
+        {
+          "url": "https://www.cfr.org/backgrounders/un-general-assembly-unga-role",
+          "title": "What Is the UN General Assembly?",
+          "words": 3000,
+          "date": "2007-05-30 15:44:31-04:00",
+          "authors": [
+            "CFR Editors"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "chatham-house",
+      "status": "blocked",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.chathamhouse.org/publications",
+          "status": 403
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked"
+      ]
+    },
+    {
+      "source": "cnas",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.cnas.org/reports",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.cnas.org/publications/reports/sovereign-agents",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.cnas.org/publications/reports/charting-the-new-nuclear-age",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.cnas.org/publications/reports/sovereign-agents",
+          "title": "Sovereign Agents: The Pathway to Irreversible Loss of Control",
+          "words": 188,
+          "date": "2026-11-03 00:00:00",
+          "authors": [
+            "Ben Hayum"
+          ]
+        },
+        {
+          "url": "https://www.cnas.org/publications/reports/charting-the-new-nuclear-age",
+          "title": "Charting the New Nuclear Age: Scenarios for the Two-Nuclear-Peer Challenge",
+          "words": 349,
+          "date": "2026-10-22 00:00:00",
+          "authors": [
+            "Stacie Pettyjohn",
+            "Carlton Haelig",
+            "Natasha Lander Finch"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "crisisgroup",
+      "status": "blocked",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.crisisgroup.org/latest-updates",
+          "status": 403
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked"
+      ]
+    },
+    {
+      "source": "csis",
+      "status": "blocked",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.csis.org/analysis",
+          "status": 403
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked"
+      ]
+    },
+    {
+      "source": "ecfr",
+      "status": "working",
+      "reports": 20,
+      "full_reports": 20,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://ecfr.eu/wp-json/wp/v2/posts",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://ecfr.eu/article/rearming-without-china-time-to-secure-europes-military-supply-chains/",
+          "title": "Rearming without China: Time to secure Europe’s military supply chains",
+          "words": 592,
+          "date": "2026-11-16 12:55:20",
+          "authors": [
+            "Angelika Markowska"
+          ]
+        },
+        {
+          "url": "https://ecfr.eu/article/after-abu-dhabi-how-europeans-must-reframe-the-european-security-debate/",
+          "title": "After Abu Dhabi: How Europeans must reframe the European security debate",
+          "words": 535,
+          "date": "2026-11-13 17:01:14",
+          "authors": [
+            "Angelika Markowska"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "fdd",
+      "status": "blocked",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.fdd.org/feed/",
+          "status": 403
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked"
+      ]
+    },
+    {
+      "source": "heritage",
+      "status": "blocked",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.heritage.org/defense",
+          "status": 403
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked"
+      ]
+    },
+    {
+      "source": "hudson",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.hudson.org/search",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.hudson.org/foreign-policy/us-needs-bespoke-approach-caspian-luke-coffey",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.hudson.org/foreign-policy/zionism-france-liel-leibovitz",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.hudson.org/foreign-policy/us-needs-bespoke-approach-caspian-luke-coffey",
+          "title": "US Needs a Bespoke Approach to the Caspian",
+          "words": 927,
+          "date": "2026-11-13 00:00:00",
+          "authors": [
+            "Luke Coffey"
+          ]
+        },
+        {
+          "url": "https://www.hudson.org/foreign-policy/zionism-france-liel-leibovitz",
+          "title": "Zionism for France",
+          "words": 1460,
+          "date": "2026-11-12 00:00:00",
+          "authors": [
+            "Liel Leibovitz"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "icfr",
+      "status": "failed",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://israelcfr.com"
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "failed"
+      ]
+    },
+    {
+      "source": "ict",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.ict.org.il/publications/",
+          "status": 301
+        },
+        {
+          "method": "GET",
+          "url": "https://ict.org.il/publications/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://ict.org.il/a-missed-strategic-opportunity-al-qaeda-and-the-civil-war-in-sudan/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://ict.org.il/antisemitism-trends-threats-responsesoctober-2026-insights-from-the-ict-global-extremism-antisemitism-desk/",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://ict.org.il/a-missed-strategic-opportunity-al-qaeda-and-the-civil-war-in-sudan/",
+          "title": "A Missed Strategic Opportunity? Al-Qaeda and the Civil War in Sudan - ICT",
+          "words": 3123,
+          "date": "2026-11-08 08:09:23+00:00",
+          "authors": [
+            "Barak, Michael (Dr.)"
+          ]
+        },
+        {
+          "url": "https://ict.org.il/antisemitism-trends-threats-responsesoctober-2026-insights-from-the-ict-global-extremism-antisemitism-desk/",
+          "title": "Antisemitism: Trends, Threats & Responses October 2026 | Insights from the ICT Global Extremism & Antisemitism Desk - ICT",
+          "words": 3004,
+          "date": "2026-11-02 11:32:55+00:00",
+          "authors": [
+            "Stenzler-Koblentz, Liram (Dr.)"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "iiss",
+      "status": "blocked",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "url": "https://www.iiss.org/api/filteredlist/filter",
+          "status": 403
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked"
+      ]
+    },
+    {
+      "source": "jcpa",
+      "status": "working",
+      "reports": 20,
+      "full_reports": 20,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://jcfa.org/wp-json/wp/v2/posts",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://jcfa.org/iran-portrays-us-naval-buildup-as-deterrence-success/",
+          "title": "Iran Touts Deterrence as the Costs of Stalemate Mount",
+          "words": 1887,
+          "date": "2026-11-16 11:44:41",
+          "authors": [
+            "JCFA Iran-Syria Desk"
+          ]
+        },
+        {
+          "url": "https://jcfa.org/el-sayeds-victory-exposes-a-growing-divide-between-israelis-and-american-jews/",
+          "title": "El-Sayed’s Victory Exposes a Growing Divide Between Israelis and American Jews",
+          "words": 641,
+          "date": "2026-11-15 15:11:50",
+          "authors": [
+            "Dr. Irwin J. Mansdorf"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "jiss",
+      "status": "working",
+      "reports": 20,
+      "full_reports": 20,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://jiss.org.il/wp-json/wp/v2/posts",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://jiss.org.il/en/lerman-ending-hamas-rule-in-gaza/",
+          "title": "Ending Hamas Rule in Gaza: Implementing the Trump Plan Requires Extensive Structural and Operational Changes",
+          "words": 2141,
+          "date": "2026-11-16 14:32:44",
+          "authors": [
+            "אלוף משנה (בדימוס) ד\"ר ערן לרמן"
+          ]
+        },
+        {
+          "url": "https://jiss.org.il/en/davidi-irans-escalating-cyberwar/",
+          "title": "Iran’s Escalating Cyberwar: Wider Reach, Greater Harm, and Deniability Under Pressure",
+          "words": 3879,
+          "date": "2026-11-16 09:41:36",
+          "authors": [
+            "ד\"ר אבי דוידי"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "mitvim",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://mitvim.org.il/en/publication_types/publications-en/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://mitvim.org.il/en/publication/return-to-the-two-state-track-how-to-block-annexation-and-safeguard-israels-security/",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://mitvim.org.il/en/publication/100-days-plan/",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://mitvim.org.il/en/publication/return-to-the-two-state-track-how-to-block-annexation-and-safeguard-israels-security/",
+          "title": "Return to the Two State Track - How to Block Annexation and Safeguard Israel’s Security - Mitvim",
+          "words": 1526,
+          "date": "2026-11-01 00:00:00",
+          "authors": [
+            "Dr. Omer Zanany"
+          ]
+        },
+        {
+          "url": "https://mitvim.org.il/en/publication/100-days-plan/",
+          "title": "From Endless Wars to Long Term Security: A Diplomatic Plan for a New Government - Mitvim",
+          "words": 1099,
+          "date": "2026-10-01 00:00:00",
+          "authors": [
+            "Mitvim"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "piie",
+      "status": "partial",
+      "reports": 2,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.piie.com/publications/policy-briefs",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.piie.com/publications/policy-briefs/2026/it-time-revisit-santiago-principles-sovereign-wealth-funds",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.piie.com/publications/policy-briefs/2026/principled-pragmatism-fourteen-years-european-central-banks",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.piie.com/publications/policy-briefs/2026/it-time-revisit-santiago-principles-sovereign-wealth-funds",
+          "title": "It is time to revisit the Santiago Principles on sovereign wealth funds",
+          "words": 119,
+          "date": "2026-11-03 09:00:00-05:00",
+          "authors": [
+            "Adnan Mazarei",
+            "Edwin M. Truman"
+          ]
+        },
+        {
+          "url": "https://www.piie.com/publications/policy-briefs/2026/principled-pragmatism-fourteen-years-european-central-banks",
+          "title": "Principled Pragmatism: Fourteen Years on the European Central Bank’s Governing Council",
+          "words": 65,
+          "date": "2026-10-20 00:20:02-04:00",
+          "authors": [
+            "Klaas Knot"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "partial"
+      ]
+    },
+    {
+      "source": "rand",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.rand.org/pubs/new.html",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.rand.org/pubs/research_reports/RRA4767-4.html",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.rand.org/pubs/research_reports/RRA3038-1.html",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.rand.org/pubs/research_reports/RRA4767-4.html",
+          "title": "Infinite Potential—Insights on Economic and Societal Impacts Across Two Scenarios",
+          "words": 743,
+          "date": "2026-11-16 00:00:00",
+          "authors": [
+            "Anton Shenk",
+            "Richard S. Girven",
+            "Gregory Smith",
+            "Tobias Sytsma"
+          ]
+        },
+        {
+          "url": "https://www.rand.org/pubs/research_reports/RRA3038-1.html",
+          "title": "Revitalizing the U.S.-ROK Alliance",
+          "words": 224,
+          "date": "2026-11-16 00:00:00",
+          "authors": [
+            "Miyeon Oh",
+            "Mark Cozad",
+            "Barry Pavel"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    },
+    {
+      "source": "stimson",
+      "status": "blocked",
+      "reports": 0,
+      "full_reports": 0,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.stimson.org/wp-json/wp/v2/posts",
+          "status": 403
+        }
+      ],
+      "samples": [],
+      "observed_statuses": [
+        "blocked",
+        "failed"
+      ]
+    },
+    {
+      "source": "wilson",
+      "status": "working",
+      "reports": 2,
+      "full_reports": 2,
+      "requests": [
+        {
+          "method": "GET",
+          "url": "https://www.wilsoncenter.org/insight-analysis",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.wilsoncenter.org/article/pakistans-dangerous-four-front-gamble",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "url": "https://www.wilsoncenter.org/article/new-age-religious-surveillance",
+          "status": 200
+        }
+      ],
+      "samples": [
+        {
+          "url": "https://www.wilsoncenter.org/article/pakistans-dangerous-four-front-gamble",
+          "title": "Pakistan’s Dangerous Four-Front Gamble",
+          "words": 3069,
+          "date": "2026-11-10 14:00:00-05:00",
+          "authors": [
+            "Javid Ahmad"
+          ]
+        },
+        {
+          "url": "https://www.wilsoncenter.org/article/new-age-religious-surveillance",
+          "title": "A New Age of Religious Surveillance",
+          "words": 1215,
+          "date": "2026-11-09 14:00:00-05:00",
+          "authors": [
+            "Ashlyn W. Hand",
+            "Sunny Cheung",
+            "Michael Frank"
+          ]
+        }
+      ],
+      "observed_statuses": [
+        "working"
+      ]
+    }
+  ]
+}

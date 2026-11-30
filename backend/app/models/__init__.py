@@ -10,6 +10,7 @@ from app.models.alert import UserAlert
 from app.models.notification import Notification
 from app.models.saved_report import UserSavedReport
 from app.models.translation_model import TranslationModel
+from app.models.release import AuthSession, ReportRead, AISpend
 
 __all__ = [
     "User",

@@ -19,6 +19,7 @@ from anthropic import AsyncAnthropic
 from sqlalchemy import select
 
 from app.config import settings
+from app.services.spending import reserve, settle, SpendingBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +82,8 @@ class TranslationService:
 
     # Chunking configuration – modern LLMs support 128K+ output tokens,
     # so only chunk truly massive texts (50K words ≈ ~65K tokens).
-    MAX_WORDS_PER_CHUNK = 50_000
-    OVERLAP_WORDS = 200
+    MAX_WORDS_PER_CHUNK = 800
+    OVERLAP_WORDS = 0
 
     # Retry configuration
     MAX_RETRIES = 3
@@ -91,12 +92,12 @@ class TranslationService:
     def __init__(self):
         """Initialize translation clients."""
         # Support OpenRouter by setting base_url
-        openai_kwargs = {"api_key": settings.openai_api_key}
+        openai_kwargs = {"api_key": settings.openai_api_key, "max_retries": 0}
         if settings.openai_api_base:
             openai_kwargs["base_url"] = settings.openai_api_base
         self.openai_client = AsyncOpenAI(**openai_kwargs)
         self.anthropic_client = (
-            AsyncAnthropic(api_key=settings.anthropic_api_key)
+            AsyncAnthropic(api_key=settings.anthropic_api_key, max_retries=0)
             if settings.anthropic_api_key
             else None
         )
@@ -122,6 +123,8 @@ class TranslationService:
         Returns:
             TranslationResult with translated content and metadata
         """
+        self._input = self._output = 0
+        self._cost = Decimal("0")
         # Select model: override takes priority, then tier-based
         model = model_override if model_override else self._get_model_for_tier(tier)
 
@@ -164,7 +167,8 @@ class TranslationService:
                 summary_fa = await self._generate_summary(content_fa, model)
 
             # Calculate cost (use async version for DB pricing)
-            cost = await self._calculate_cost_async(model, total_input_tokens, total_output_tokens)
+            total_input_tokens, total_output_tokens = self._input, self._output
+            cost = self._cost
 
             return TranslationResult(
                 title_fa=title_fa,
@@ -240,7 +244,7 @@ class TranslationService:
 
             # Use last portion of translation as context for next chunk
             words = result.text.split()
-            previous_context = " ".join(words[-self.OVERLAP_WORDS:]) if len(words) > self.OVERLAP_WORDS else result.text
+            previous_context = " ".join(words[-80:])
 
         # Merge chunks (remove duplicated overlap portions)
         merged = self._merge_chunks(translated_chunks)
@@ -341,6 +345,8 @@ class TranslationService:
                     # Route through OpenAI client (works with OpenRouter and any provider)
                     return await self._translate_with_openai(prompt, model)
 
+            except SpendingBlocked:
+                raise
             except Exception as e:
                 if attempt == self.MAX_RETRIES - 1:
                     raise
@@ -357,6 +363,11 @@ class TranslationService:
         model: str
     ) -> ChunkResult:
         """Translate using OpenAI API."""
+        # Estimate needed output tokens: ~1.3x input chars / 4 chars per token
+        estimated_tokens = max(4096, len(prompt) // 3)
+        max_out = settings.ai_max_output_tokens
+
+        reservation, prices = await reserve(model, prompt + self._get_system_prompt(), max_out)
         response = await self.openai_client.chat.completions.create(
             model=model,
             messages=[
@@ -364,9 +375,16 @@ class TranslationService:
                 {"role": "user", "content": prompt},
             ],
             temperature=0.3,
-            max_tokens=4096,
+            max_tokens=max_out,
         )
 
+        if not response.usage:
+            raise SpendingBlocked("Provider returned no usage; reservation retained")
+        self._cost += await settle(reservation, prices, response.usage.prompt_tokens, response.usage.completion_tokens)
+        self._input += response.usage.prompt_tokens
+        self._output += response.usage.completion_tokens
+        if response.choices[0].finish_reason == "length":
+            raise SpendingBlocked("Translation was truncated; use a smaller chunk")
         translated_text = response.choices[0].message.content or ""
 
         return ChunkResult(
@@ -384,15 +402,24 @@ class TranslationService:
         if not self.anthropic_client:
             raise RuntimeError("Anthropic client not configured")
 
+        estimated_tokens = max(4096, len(prompt) // 3)
+        max_out = settings.ai_max_output_tokens
+
+        reservation, prices = await reserve(model, prompt + self._get_system_prompt(), max_out)
         response = await self.anthropic_client.messages.create(
             model=model,
-            max_tokens=4096,
+            max_tokens=max_out,
             system=self._get_system_prompt(),
             messages=[
                 {"role": "user", "content": prompt},
             ],
         )
 
+        self._cost += await settle(reservation, prices, response.usage.input_tokens, response.usage.output_tokens)
+        self._input += response.usage.input_tokens
+        self._output += response.usage.output_tokens
+        if response.stop_reason == "max_tokens":
+            raise SpendingBlocked("Translation was truncated; use a smaller chunk")
         translated_text = response.content[0].text if response.content else ""
 
         return ChunkResult(
@@ -431,7 +458,8 @@ class TranslationService:
             total_input_tokens += summary_result.input_tokens
             total_output_tokens += summary_result.output_tokens
 
-        cost = await self._calculate_cost_async(model, total_input_tokens, total_output_tokens)
+        total_input_tokens, total_output_tokens = self._input, self._output
+        cost = self._cost
 
         return TranslationResult(
             title_fa=title_fa,
@@ -461,7 +489,7 @@ class TranslationService:
 خلاصه (فارسی):"""
 
         try:
-            if model.startswith("gpt"):
+            if not (model.startswith("claude") and self.anthropic_client and not settings.openai_api_base):
                 result = await self._translate_with_openai(prompt, model)
             else:
                 result = await self._translate_with_claude(prompt, model)
@@ -603,7 +631,4 @@ _translation_service: Optional[TranslationService] = None
 
 def get_translation_service() -> TranslationService:
     """Get the singleton translation service instance."""
-    global _translation_service
-    if _translation_service is None:
-        _translation_service = TranslationService()
-    return _translation_service
+    return TranslationService()

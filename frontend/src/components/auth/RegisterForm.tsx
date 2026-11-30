@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export function RegisterForm() {
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { register: registerUser, isRegisterLoading } = useAuth();
@@ -43,7 +45,7 @@ export function RegisterForm() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="full_name">نام و نام خانوادگی (اختیاری)</Label>
             <div className="relative">
@@ -54,7 +56,7 @@ export function RegisterForm() {
                 placeholder="نام خود را وارد کنید"
                 className="pr-10"
                 {...register('full_name')}
-                disabled={isRegisterLoading}
+                disabled={isRegisterLoading || !hydrated}
               />
             </div>
             {errors.full_name && (
@@ -72,7 +74,7 @@ export function RegisterForm() {
                 placeholder="example@email.com"
                 className="pr-10"
                 {...register('email')}
-                disabled={isRegisterLoading}
+                disabled={isRegisterLoading || !hydrated}
               />
             </div>
             {errors.email && (
@@ -90,7 +92,7 @@ export function RegisterForm() {
                 placeholder="حداقل ۸ کاراکتر"
                 className="pr-10 pl-10"
                 {...register('password')}
-                disabled={isRegisterLoading}
+                disabled={isRegisterLoading || !hydrated}
               />
               <button
                 type="button"
@@ -119,7 +121,7 @@ export function RegisterForm() {
                 placeholder="رمز عبور را دوباره وارد کنید"
                 className="pr-10 pl-10"
                 {...register('confirmPassword')}
-                disabled={isRegisterLoading}
+                disabled={isRegisterLoading || !hydrated}
               />
               <button
                 type="button"
@@ -148,20 +150,14 @@ export function RegisterForm() {
             </ul>
           </div>
 
-          <Button type="submit" className="w-full" disabled={isRegisterLoading}>
+          <Button type="submit" className="w-full" disabled={isRegisterLoading || !hydrated}>
             {isRegisterLoading ? 'در حال ثبت‌نام...' : 'ثبت‌نام'}
           </Button>
 
           <p className="text-xs text-center text-gray-600">
-            با ثبت‌نام، شما{' '}
-            <Link href="/terms" className="text-primary hover:underline">
-              شرایط استفاده
-            </Link>{' '}
-            و{' '}
-            <Link href="/privacy" className="text-primary hover:underline">
-              حریم خصوصی
-            </Link>{' '}
-            را می‌پذیرید
+            <Link href="/terms" className="text-primary hover:underline">Terms of use</Link>
+            {' ? '}
+            <Link href="/privacy" className="text-primary hover:underline">Privacy information</Link>
           </p>
         </form>
       </CardContent>

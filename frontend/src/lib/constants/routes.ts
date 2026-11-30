@@ -6,19 +6,19 @@ export const ROUTES = {
 
   // Dashboard
   DASHBOARD: '/dashboard',
-  REPORTS: '/reports',
-  REPORT_DETAIL: (id: string) => `/reports/${id}`,
-  SEARCH: '/search',
-  SOURCES: '/sources',
-  SOURCE_DETAIL: (slug: string) => `/sources/${slug}`,
-  SAVED: '/saved',
-  ALERTS: '/alerts',
+  REPORTS: '/dashboard/reports',
+  REPORT_DETAIL: (id: string) => `/dashboard/reports/${id}`,
+  SEARCH: '/dashboard/reports?search=true',
+  SOURCES: '/dashboard/sources',
+  SOURCE_DETAIL: (slug: string) => `/dashboard/sources/${slug}`,
+  SAVED: '/dashboard/saved',
+  ALERTS: '/dashboard/alerts',
 
   // Settings
-  SETTINGS: '/settings',
-  SETTINGS_INTERESTS: '/settings/interests',
-  SETTINGS_SUBSCRIPTION: '/settings/subscription',
-  SETTINGS_PREFERENCES: '/settings/preferences',
+  SETTINGS: '/dashboard/settings',
+  SETTINGS_INTERESTS: '/dashboard/settings/interests',
+  SETTINGS_SUBSCRIPTION: '/dashboard/settings/subscription',
+  SETTINGS_PREFERENCES: '/dashboard/settings/preferences',
 
   // Admin
   ADMIN: '/admin',

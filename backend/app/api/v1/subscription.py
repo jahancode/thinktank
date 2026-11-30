@@ -11,6 +11,13 @@ from app.models.user import User
 from app.services import subscription as subscription_service
 
 
+from pydantic import BaseModel
+from typing import Literal
+from app.config import settings
+
+class CheckoutRequest(BaseModel):
+    tier: Literal["pro", "enterprise"]
+
 router = APIRouter()
 
 
@@ -22,6 +29,8 @@ async def get_subscription(
     Get current user's subscription details.
     """
     return {
+        "billing_enabled": settings.stripe_enabled,
+        "plans": {"pro": bool(settings.stripe_price_id_pro), "enterprise": bool(settings.stripe_price_id_enterprise)},
         "tier": current_user.subscription_tier,
         "status": current_user.subscription_status,
         "started_at": current_user.subscription_started_at,
@@ -31,7 +40,7 @@ async def get_subscription(
 
 @router.post("/checkout")
 async def create_checkout_session(
-    tier: str,  # 'pro' or 'enterprise'
+    body: CheckoutRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -42,7 +51,7 @@ async def create_checkout_session(
         Checkout session URL to redirect user to
     """
     return await subscription_service.create_checkout_session(
-        db, current_user.id, tier
+        db, current_user.id, body.tier
     )
 
 

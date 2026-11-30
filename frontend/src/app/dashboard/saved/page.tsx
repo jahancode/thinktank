@@ -11,6 +11,7 @@ import {
   flattenReportPages,
 } from '@/lib/hooks/useReports';
 import { cn } from '@/lib/utils/cn';
+import { SavedNotesForm } from '@/components/reports/SavedNotesForm';
 
 /**
  * Saved reports page - user's bookmarked reports.
@@ -106,14 +107,13 @@ export default function SavedReportsPage() {
         {/* Reports */}
         {!isLoading &&
           reports.map((report) => (
-            <ReportCard
-              key={report.id}
+            <div key={report.id} className="space-y-2"><ReportCard
               report={report}
               onSave={() => {}} // Already saved, no-op
               onUnsave={handleUnsave}
               isSaved={true} // All reports on this page are saved
               isSaving={isSaving(report.id)}
-            />
+            /><SavedNotesForm report={report}/></div>
           ))}
       </div>
 

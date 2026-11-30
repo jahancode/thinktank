@@ -10,6 +10,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { toast } from 'sonner';
+import { updateProfile } from '@/lib/api/users';
 
 /**
  * Notification preferences component.
@@ -27,7 +28,10 @@ export function NotificationSettings() {
   // Initialize from user preferences
   useEffect(() => {
     if (user) {
-      setDigestFrequency(user.digest_frequency || 'daily');
+      setDigestFrequency(['daily', 'weekly', 'none'].includes(user.digest_frequency) ? user.digest_frequency : 'daily');
+      setEmailEnabled(user.notification_preferences?.email !== false);
+      setAlertNotifications(user.notification_preferences?.alerts !== false);
+      setTelegramEnabled(false);
     }
   }, [user]);
 
@@ -36,8 +40,8 @@ export function NotificationSettings() {
     setIsSaving(true);
 
     try {
-      // TODO: Implement notification settings update API call
-      await new Promise((resolve) => setTimeout(resolve, 1000)); // Simulate API call
+      const updated = await updateProfile({ digest_frequency: digestFrequency, notification_preferences: { email: emailEnabled, alerts: alertNotifications } });
+      useAuthStore.getState().setUser(updated);
       toast.success('تنظیمات ذخیره شد', { description: 'تنظیمات اعلان‌ها با موفقیت بروزرسانی شد' });
     } catch (error) {
       toast.error('خطا', { description: 'ذخیره تنظیمات با مشکل مواجه شد' });
@@ -111,6 +115,8 @@ export function NotificationSettings() {
               </div>
               <Switch
                 id="telegram-enabled"
+                disabled
+                aria-label="Telegram delivery is not configured"
                 checked={telegramEnabled}
                 onCheckedChange={setTelegramEnabled}
               />
@@ -125,15 +131,6 @@ export function NotificationSettings() {
               onValueChange={setDigestFrequency}
               className="space-y-2"
             >
-              <div className="flex items-center space-x-2 space-x-reverse p-3 border rounded-lg">
-                <RadioGroupItem value="realtime" id="realtime" />
-                <Label htmlFor="realtime" className="flex-1 cursor-pointer">
-                  <span className="font-medium">لحظه‌ای</span>
-                  <p className="text-sm text-muted-foreground">
-                    بلافاصله پس از انتشار هر گزارش جدید
-                  </p>
-                </Label>
-              </div>
               <div className="flex items-center space-x-2 space-x-reverse p-3 border rounded-lg">
                 <RadioGroupItem value="daily" id="daily" />
                 <Label htmlFor="daily" className="flex-1 cursor-pointer">

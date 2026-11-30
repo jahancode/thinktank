@@ -47,7 +47,7 @@ export function AlertForm({
 }: AlertFormProps) {
   const [keyword, setKeyword] = useState('');
   const [keywordFa, setKeywordFa] = useState('');
-  const [channels, setChannels] = useState<Set<string>>(new Set(['email']));
+  const [channels, setChannels] = useState<Set<string>>(new Set(['in_app']));
 
   const isEditing = !!alert;
 
@@ -60,7 +60,7 @@ export function AlertForm({
     } else if (open) {
       setKeyword('');
       setKeywordFa('');
-      setChannels(new Set(['email']));
+      setChannels(new Set(['in_app']));
     }
   }, [open, alert]);
 
@@ -108,6 +108,8 @@ export function AlertForm({
               dir="ltr"
               className="text-left"
               required
+              minLength={2}
+              maxLength={255}
             />
             <p className="text-xs text-muted-foreground">
               کلمه یا عبارتی که می‌خواهید در گزارش‌های جدید جستجو شود
@@ -133,7 +135,7 @@ export function AlertForm({
           <div className="space-y-2">
             <Label>کانال‌های اطلاع‌رسانی</Label>
             <div className="space-y-2">
-              {CHANNELS.map((channel) => (
+              {CHANNELS.filter(channel => ['email', 'in_app'].includes(channel.id)).map((channel) => (
                 <div
                   key={channel.id}
                   className="flex items-start gap-3 p-3 border rounded-lg"

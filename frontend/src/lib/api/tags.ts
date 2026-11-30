@@ -17,6 +17,6 @@ export async function getTags(params?: {
   const queryString = urlParams.toString();
   const url = `/tags${queryString ? `?${queryString}` : ''}`;
 
-  const response = await apiClient.get<PaginatedResponse<TagResponse>>(url);
-  return response.data;
+  const response = await apiClient.get<TagResponse[]>(url);
+  return { success: true, data: response.data, meta: { page: 1, per_page: response.data.length, total: response.data.length, total_pages: 1 } };
 }

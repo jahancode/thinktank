@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -18,8 +18,8 @@ import {
   Zap,
   Ban,
 } from 'lucide-react';
-import { getCrawlerStatus, triggerCrawler } from '@/lib/api/admin';
-import type { CrawlerSource } from '@/lib/api/admin';
+import { getCrawlerStatus, triggerCrawler, getTaskStatus } from '@/lib/api/admin';
+import type { CrawlerSource, TaskStatus } from '@/lib/api/admin';
 
 /** Persian names for source categories */
 const CATEGORY_LABELS: Record<string, string> = {
@@ -31,11 +31,22 @@ const CATEGORY_LABELS: Record<string, string> = {
   middle_east: 'خاورمیانه',
 };
 
+/** Running task info per source */
+interface RunningTask {
+  taskId: string;
+  state: TaskStatus['state'];
+  result?: TaskStatus['result'];
+  error?: string;
+  startedAt: number;
+}
+
 export default function CrawlersPage() {
   const [sources, setSources] = useState<CrawlerSource[]>([]);
   const [loading, setLoading] = useState(true);
-  const [triggeringId, setTriggeringId] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(false);
+  // Track running tasks per source id
+  const [runningTasks, setRunningTasks] = useState<Record<string, RunningTask>>({});
+  const pollTimers = useRef<Record<string, ReturnType<typeof setInterval>>>({});
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -52,25 +63,110 @@ export default function CrawlersPage() {
     fetchStatus();
   }, [fetchStatus]);
 
-  // Auto-refresh every 10s when a crawl is running
+  // Auto-refresh every 10s when any task is running
   useEffect(() => {
     if (!autoRefresh) return;
     const interval = setInterval(fetchStatus, 10000);
     return () => clearInterval(interval);
   }, [autoRefresh, fetchStatus]);
 
+  // Cleanup poll timers on unmount
+  useEffect(() => {
+    const timers = pollTimers.current;
+    return () => {
+      Object.values(timers).forEach(clearInterval);
+    };
+  }, []);
+
+  const startPolling = useCallback((sourceId: string, taskId: string) => {
+    // Clear any existing poll for this source
+    if (pollTimers.current[sourceId]) {
+      clearInterval(pollTimers.current[sourceId]);
+    }
+
+    pollTimers.current[sourceId] = setInterval(async () => {
+      try {
+        const status = await getTaskStatus(taskId);
+
+        setRunningTasks((prev) => ({
+          ...prev,
+          [sourceId]: {
+            ...prev[sourceId],
+            state: status.state,
+            result: status.result,
+            error: status.error,
+          },
+        }));
+
+        // Stop polling on terminal states
+        if (['SUCCESS', 'FAILURE'].includes(status.state)) {
+          clearInterval(pollTimers.current[sourceId]);
+          delete pollTimers.current[sourceId];
+          // Refresh source list to get updated stats
+          fetchStatus();
+          // Auto-clear completed tasks after 30s
+          setTimeout(() => {
+            setRunningTasks((prev) => {
+              const next = { ...prev };
+              delete next[sourceId];
+              return next;
+            });
+            // Check if any tasks still running
+            setRunningTasks((prev) => {
+              if (Object.keys(prev).length === 0) {
+                setAutoRefresh(false);
+              }
+              return prev;
+            });
+          }, 30000);
+        }
+      } catch {
+        // Ignore poll errors silently
+      }
+    }, 3000);
+  }, [fetchStatus]);
+
   const handleTrigger = async (sourceId: string) => {
-    setTriggeringId(sourceId);
     setAutoRefresh(true);
+    setRunningTasks((prev) => ({
+      ...prev,
+      [sourceId]: {
+        taskId: '',
+        state: 'PENDING',
+        startedAt: Date.now(),
+      },
+    }));
+
     try {
-      await triggerCrawler(sourceId);
-      setTimeout(fetchStatus, 3000);
-      // Stop auto-refresh after 5 min
-      setTimeout(() => setAutoRefresh(false), 300000);
+      const res = await triggerCrawler(sourceId);
+      if (res.task_id) {
+        setRunningTasks((prev) => ({
+          ...prev,
+          [sourceId]: {
+            ...prev[sourceId],
+            taskId: res.task_id!,
+          },
+        }));
+        startPolling(sourceId, res.task_id);
+      }
     } catch (error) {
       console.error('Failed to trigger crawler:', error);
-    } finally {
-      setTriggeringId(null);
+      setRunningTasks((prev) => ({
+        ...prev,
+        [sourceId]: {
+          ...prev[sourceId],
+          state: 'FAILURE',
+          error: 'Failed to queue task. Is Celery worker running?',
+        },
+      }));
+      // Clear after 15s
+      setTimeout(() => {
+        setRunningTasks((prev) => {
+          const next = { ...prev };
+          delete next[sourceId];
+          return next;
+        });
+      }, 15000);
     }
   };
 
@@ -78,16 +174,23 @@ export default function CrawlersPage() {
     const runnableSources = sources.filter(
       (s) => s.is_active && s.has_parser && s.consecutive_failures < 5
     );
-    setAutoRefresh(true);
     for (const source of runnableSources) {
-      try {
-        await triggerCrawler(source.id);
-      } catch {
-        // continue with next
-      }
+      await handleTrigger(source.id);
+      // Small stagger to avoid overwhelming
+      await new Promise((r) => setTimeout(r, 500));
     }
-    setTimeout(fetchStatus, 3000);
-    setTimeout(() => setAutoRefresh(false), 300000);
+  };
+
+  const dismissTask = (sourceId: string) => {
+    if (pollTimers.current[sourceId]) {
+      clearInterval(pollTimers.current[sourceId]);
+      delete pollTimers.current[sourceId];
+    }
+    setRunningTasks((prev) => {
+      const next = { ...prev };
+      delete next[sourceId];
+      return next;
+    });
   };
 
   if (loading) {
@@ -107,6 +210,9 @@ export default function CrawlersPage() {
   const totalReports = sources.reduce((sum, s) => sum + s.report_count, 0);
   const totalFull = sources.reduce((sum, s) => sum + s.full_count, 0);
   const totalTranslated = sources.reduce((sum, s) => sum + s.translated_count, 0);
+  const runningCount = Object.values(runningTasks).filter(
+    (t) => t.state === 'PENDING' || t.state === 'STARTED'
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -132,12 +238,28 @@ export default function CrawlersPage() {
             size="sm"
             onClick={handleTriggerAll}
             className="gap-1.5"
+            disabled={runningCount > 0}
           >
             <Zap className="h-3.5 w-3.5" />
             Run All Parsers
           </Button>
         </div>
       </div>
+
+      {/* Running tasks banner */}
+      {runningCount > 0 && (
+        <Card className="border-blue-200 bg-blue-50/50">
+          <CardContent className="p-3">
+            <div className="flex items-center gap-2 text-sm text-blue-700">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="font-medium">
+                {runningCount} crawler{runningCount > 1 ? 's' : ''} running...
+              </span>
+              <span className="text-blue-500 text-xs">Polling every 3s</span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -183,7 +305,8 @@ export default function CrawlersPage() {
                 key={source.id}
                 source={source}
                 onTrigger={handleTrigger}
-                isTriggering={triggeringId === source.id}
+                runningTask={runningTasks[source.id]}
+                onDismiss={() => dismissTask(source.id)}
               />
             ))}
         </div>
@@ -231,12 +354,6 @@ export default function CrawlersPage() {
           </Card>
         </div>
       )}
-
-      {autoRefresh && (
-        <div className="text-center text-xs text-muted-foreground animate-pulse">
-          Auto-refreshing every 10 seconds...
-        </div>
-      )}
     </div>
   );
 }
@@ -267,15 +384,17 @@ function SummaryCard({
   );
 }
 
-/** Individual source card with detailed stats */
+/** Individual source card with detailed stats and live task status */
 function SourceCard({
   source,
   onTrigger,
-  isTriggering,
+  runningTask,
+  onDismiss,
 }: {
   source: CrawlerSource;
   onTrigger: (id: string) => void;
-  isTriggering: boolean;
+  runningTask?: RunningTask;
+  onDismiss: () => void;
 }) {
   const statusBadge = getStatusBadge(source);
   const categoryLabel =
@@ -283,8 +402,22 @@ function SourceCard({
     source.category?.replace('_', ' ') ||
     '';
 
+  const isRunning =
+    runningTask &&
+    (runningTask.state === 'PENDING' || runningTask.state === 'STARTED');
+
   return (
-    <Card className="hover:shadow-md transition-shadow">
+    <Card
+      className={`hover:shadow-md transition-shadow ${
+        isRunning
+          ? 'ring-1 ring-blue-300 bg-blue-50/30'
+          : runningTask?.state === 'SUCCESS'
+          ? 'ring-1 ring-green-300 bg-green-50/30'
+          : runningTask?.state === 'FAILURE'
+          ? 'ring-1 ring-red-300 bg-red-50/30'
+          : ''
+      }`}
+    >
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-4">
           {/* Left: Source info */}
@@ -375,27 +508,32 @@ function SourceCard({
                 </span>
               )}
             </div>
+
+            {/* Live task status */}
+            {runningTask && (
+              <TaskStatusDisplay task={runningTask} onDismiss={onDismiss} />
+            )}
           </div>
 
           {/* Right: Actions + timing */}
           <div className="flex flex-col items-end gap-2 shrink-0">
             <Button
               size="sm"
-              variant={source.report_count > 0 ? 'outline' : 'default'}
+              variant={isRunning ? 'secondary' : source.report_count > 0 ? 'outline' : 'default'}
               onClick={() => onTrigger(source.id)}
               disabled={
                 !source.is_active ||
-                isTriggering ||
+                !!isRunning ||
                 source.consecutive_failures >= 5
               }
               className="gap-1.5"
             >
-              {isTriggering ? (
+              {isRunning ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              {isTriggering ? 'Running...' : 'Run'}
+              {isRunning ? 'Crawling...' : 'Run'}
             </Button>
             <span className="text-[11px] text-muted-foreground whitespace-nowrap">
               {source.last_crawled_at
@@ -406,6 +544,94 @@ function SourceCard({
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** Live task status display within a source card */
+function TaskStatusDisplay({
+  task,
+  onDismiss,
+}: {
+  task: RunningTask;
+  onDismiss: () => void;
+}) {
+  const elapsed = Math.round((Date.now() - task.startedAt) / 1000);
+  const elapsedStr =
+    elapsed < 60
+      ? `${elapsed}s`
+      : `${Math.floor(elapsed / 60)}m ${elapsed % 60}s`;
+
+  return (
+    <div className="mt-2.5 p-2.5 rounded-md bg-muted/60 text-xs space-y-1.5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          {(task.state === 'PENDING' || task.state === 'STARTED') && (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+              <span className="font-medium text-blue-700">
+                {task.state === 'PENDING' ? 'Queued...' : 'Crawling...'}
+              </span>
+            </>
+          )}
+          {task.state === 'SUCCESS' && (
+            <>
+              <CheckCircle className="h-3.5 w-3.5 text-green-600" />
+              <span className="font-medium text-green-700">Completed</span>
+            </>
+          )}
+          {task.state === 'FAILURE' && (
+            <>
+              <XCircle className="h-3.5 w-3.5 text-red-600" />
+              <span className="font-medium text-red-700">Failed</span>
+            </>
+          )}
+          {task.state === 'RETRY' && (
+            <>
+              <RefreshCw className="h-3.5 w-3.5 text-orange-600" />
+              <span className="font-medium text-orange-700">Retrying...</span>
+            </>
+          )}
+          <span className="text-muted-foreground">{elapsedStr}</span>
+        </div>
+        {(task.state === 'SUCCESS' || task.state === 'FAILURE') && (
+          <button
+            onClick={onDismiss}
+            className="text-muted-foreground hover:text-foreground text-xs"
+          >
+            dismiss
+          </button>
+        )}
+      </div>
+
+      {/* Success result details */}
+      {task.state === 'SUCCESS' && task.result && (
+        <div className="flex items-center gap-3 text-muted-foreground">
+          {task.result.total_found != null && (
+            <span>
+              Found <span className="font-medium text-foreground">{task.result.total_found}</span>
+            </span>
+          )}
+          {task.result.saved != null && (
+            <span>
+              <span className="font-medium text-green-700">+{task.result.saved}</span> new
+            </span>
+          )}
+          {task.result.skipped != null && task.result.skipped > 0 && (
+            <span>
+              <span className="font-medium text-muted-foreground">{task.result.skipped}</span> duplicates
+            </span>
+          )}
+          {task.result.status === 'error' && task.result.error && (
+            <span className="text-red-600 truncate">{task.result.error}</span>
+          )}
+        </div>
+      )}
+
+      {/* Error details */}
+      {task.state === 'FAILURE' && task.error && (
+        <p className="text-red-600 truncate">{task.error}</p>
+      )}
+    </div>
   );
 }
 

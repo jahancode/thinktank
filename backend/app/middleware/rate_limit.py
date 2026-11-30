@@ -11,6 +11,7 @@ import uuid
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +24,16 @@ TIER_LIMITS = {
 }
 
 # Paths exempt from rate limiting
-EXEMPT_PATHS = {"/health", "/", "/api/docs", "/api/redoc", "/api/openapi.json"}
+EXEMPT_PATHS = {
+    "/health",
+    "/ready",
+    "/api/v1/subscription/webhook",
+    "/api/v1/auth/logout",
+    "/",
+    "/api/docs",
+    "/api/redoc",
+    "/api/openapi.json",
+}
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -49,7 +59,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         limit = TIER_LIMITS.get(tier, TIER_LIMITS["anonymous"])
 
         # Try Redis rate check
-        allowed, remaining, retry_after = await self._check_rate(identity, limit)
+        if path.startswith("/api/v1/auth/"):
+            limit = min(limit, 10)
+        identity = (
+            f"{identity}:{path.split('/')[3] if path.startswith('/api/v1/') else path}"
+        )
+        try:
+            allowed, remaining, retry_after = await self._check_rate(identity, limit)
+        except RuntimeError:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Request protection temporarily unavailable"},
+                headers={"Retry-After": "5"},
+            )
 
         if not allowed:
             return JSONResponse(
@@ -86,6 +108,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if auth_header.startswith("Bearer "):
             try:
                 from app.services.auth import verify_access_token
+
                 token = auth_header[7:]
                 payload = verify_access_token(token)
                 if payload:
@@ -98,14 +121,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         # Fallback to IP
         client_ip = request.client.host if request.client else "unknown"
         forwarded = request.headers.get("X-Forwarded-For")
-        if forwarded:
+        if forwarded and client_ip in settings.trusted_proxy_ips:
             client_ip = forwarded.split(",")[0].strip()
 
         return f"ip:{client_ip}", "anonymous"
 
-    async def _check_rate(
-        self, identity: str, limit: int
-    ) -> tuple[bool, int, int]:
+    async def _check_rate(self, identity: str, limit: int) -> tuple[bool, int, int]:
         """
         Check rate limit using Redis sliding window.
 
@@ -114,8 +135,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         try:
             from app.utils.redis_client import redis_client
 
-            if not redis_client.redis:
+            if not redis_client._available:
                 await redis_client.connect()
+            if not redis_client._available:
+                raise RuntimeError("Rate limit store unavailable")
 
             now = int(time.time())
             window_start = now - 60  # 1-minute window
@@ -142,5 +165,5 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         except Exception as e:
             # If Redis is down, allow the request (fail open)
-            logger.warning(f"Rate limit check failed (allowing request): {e}")
-            return True, limit, 0
+            logger.warning("Rate limit store unavailable")
+            raise RuntimeError("Rate limit store unavailable") from e

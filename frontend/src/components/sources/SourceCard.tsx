@@ -39,6 +39,7 @@ export function SourceCard({ source }: SourceCardProps) {
             <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-muted flex-shrink-0">
               {source.logo_url ? (
                 <Image
+                  unoptimized
                   src={source.logo_url}
                   alt={source.name}
                   fill

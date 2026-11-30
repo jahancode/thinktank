@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export function LoginForm() {
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const [showPassword, setShowPassword] = useState(false);
   const { login, isLoginLoading } = useAuth();
 
@@ -41,7 +43,7 @@ export function LoginForm() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">ایمیل</Label>
             <div className="relative">
@@ -52,7 +54,7 @@ export function LoginForm() {
                 placeholder="example@email.com"
                 className="pr-10"
                 {...register('email')}
-                disabled={isLoginLoading}
+                disabled={isLoginLoading || !hydrated}
               />
             </div>
             {errors.email && (
@@ -78,7 +80,7 @@ export function LoginForm() {
                 placeholder="••••••••"
                 className="pr-10 pl-10"
                 {...register('password')}
-                disabled={isLoginLoading}
+                disabled={isLoginLoading || !hydrated}
               />
               <button
                 type="button"
@@ -109,7 +111,7 @@ export function LoginForm() {
             </label>
           </div>
 
-          <Button type="submit" className="w-full" disabled={isLoginLoading}>
+          <Button type="submit" className="w-full" disabled={isLoginLoading || !hydrated}>
             {isLoginLoading ? 'در حال ورود...' : 'ورود'}
           </Button>
         </form>

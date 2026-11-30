@@ -34,51 +34,107 @@ def _load_parsers():
     try:
         import app.crawler.parsers.brookings  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.csis  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.rand  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.heritage  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.cfr  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.atlantic_council  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.cnas  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.carnegie  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.fdd  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.americanprogress  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.piie  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
     try:
         import app.crawler.parsers.wilson  # noqa: F401
     except ImportError:
-        pass
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.aei  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.stimson  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.hudson  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.cato  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.crisisgroup  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.chatham_house  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.carnegie_europe  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.iiss  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.ecfr  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.mitvim  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.jiss  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.jcpa  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.icfr  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
+    try:
+        import app.crawler.parsers.ict  # noqa: F401
+    except ImportError:
+        logger.exception("Crawler parser import failed")
 
 
 # Load parsers on module import
@@ -144,6 +200,9 @@ class CrawlerManager:
             try:
                 # Run crawler
                 crawl_results = await parser.run()
+
+                if not crawl_results:
+                    raise RuntimeError("No publications extracted; check access and parser selectors")
 
                 # Save results
                 saved, skipped = await CrawlerManager._save_results(
@@ -286,6 +345,16 @@ class CrawlerManager:
                     f"Fetched full content for report {report_id}: "
                     f"{report.word_count} words"
                 )
+
+                # Auto-trigger translation
+                try:
+                    from app.tasks.translation import translate_report_task
+                    from app.config import settings
+                    if settings.ai_enabled:
+                        translate_report_task.delay(str(report_id), "pro")
+                    logger.info(f"Auto-queued translation for report {report_id}")
+                except Exception as e:
+                    logger.warning(f"Could not auto-queue translation for {report_id}: {e}")
 
                 return {
                     "status": "success",

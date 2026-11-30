@@ -4,14 +4,15 @@ Tests for authentication service.
 
 import pytest
 from datetime import datetime, timedelta
-from jose import jwt
+import jwt
 from sqlalchemy import select
 
 from app.models.user import User
 from app.services import auth
 from app.schemas.user import UserCreate, UserLogin
 from app.config import settings
-from app.utils.redis_client import get_redis
+from app.models.release import AuthSession
+from datetime import timezone
 
 
 @pytest.fixture
@@ -242,21 +243,19 @@ async def test_password_reset_flow(db_session, user_create_data):
     # Register user
     await auth.register_user(db_session, user_create_data)
 
-    # Request password reset
-    await auth.send_password_reset_email(db_session, user_create_data.email)
+    # Token delivery is tested separately with a mocked provider.
 
     # In a real scenario, we'd extract the token from the email
     # For testing, we'll create a token manually
     reset_token = auth.create_password_reset_token(user_create_data.email)
 
     # Store it in Redis (simulate what send_password_reset_email does)
-    redis = await get_redis()
-    token_key = f"{auth.REDIS_PREFIX_RESET_TOKEN}{reset_token}"
     result = await db_session.execute(
         select(User).where(User.email == user_create_data.email)
     )
     user = result.scalar_one_or_none()
-    await redis.set(token_key, str(user.id), ttl=3600)
+    db_session.add(AuthSession(user_id=user.id,token_hash=auth.digest(reset_token),purpose="reset",expires_at=datetime.now(timezone.utc)+timedelta(hours=1)))
+    await db_session.commit()
 
     # Reset password
     new_password = "NewSecurePass456!"
@@ -291,13 +290,12 @@ async def test_password_reset_token_one_time_use(db_session, user_create_data):
 
     # Create and store reset token
     reset_token = auth.create_password_reset_token(user_create_data.email)
-    redis = await get_redis()
-    token_key = f"{auth.REDIS_PREFIX_RESET_TOKEN}{reset_token}"
     result = await db_session.execute(
         select(User).where(User.email == user_create_data.email)
     )
     user = result.scalar_one_or_none()
-    await redis.set(token_key, str(user.id), ttl=3600)
+    db_session.add(AuthSession(user_id=user.id,token_hash=auth.digest(reset_token),purpose="reset",expires_at=datetime.now(timezone.utc)+timedelta(hours=1)))
+    await db_session.commit()
 
     # Use token
     await auth.reset_password(db_session, reset_token, "NewPassword123!")

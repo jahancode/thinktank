@@ -25,22 +25,26 @@ async def send_email(
     Returns:
         True if email sent successfully
 
-    TODO: Implement with Resend or AWS SES
+    Provider failures propagate to the caller; no success is fabricated.
     """
-    logger.info(f"Sending email to {to}: {subject}")
-    logger.debug(f"Template: {template}, Context: {context}")
-
-    # In production, implement actual email sending:
-    # if settings.resend_api_key:
-    #     import resend
-    #     resend.api_key = settings.resend_api_key
-    #     resend.Emails.send({
-    #         "from": settings.email_from,
-    #         "to": to,
-    #         "subject": subject,
-    #         "html": render_template(template, context)
-    #     })
-
+    import html
+    import httpx
+    if not settings.resend_api_key:
+        raise RuntimeError("Email delivery is not configured")
+    context = context or {}
+    link = context.get("reset_link") or context.get("verification_link")
+    content = f"<p>{html.escape(subject)}</p>"
+    if link:
+        content += f'<p><a href="{html.escape(link, quote=True)}">Continue</a></p>'
+    if context.get("body"):
+        content += f"<p>{html.escape(context['body'])}</p>"
+    headers = {"Authorization": f"Bearer {settings.resend_api_key}"}
+    if context.get("idempotency_key"):
+        headers["Idempotency-Key"] = context["idempotency_key"]
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post("https://api.resend.com/emails", headers=headers, json={
+            "from": settings.email_from, "to": [to], "subject": subject, "html": content})
+        response.raise_for_status()
     return True
 
 

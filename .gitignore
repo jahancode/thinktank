@@ -1,0 +1,7 @@
+/nul
+/test*.pdf
+/test_curl.txt
+backend/exports/
+.claude/
+/.env
+/artifacts/

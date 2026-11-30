@@ -14,6 +14,7 @@ from typing import Optional
 from jinja2 import Environment, FileSystemLoader
 from markupsafe import Markup
 from weasyprint import HTML
+from weasyprint.urls import URLFetcher, URLFetcherResponse
 from weasyprint.text.fonts import FontConfiguration
 from minio import Minio
 
@@ -26,6 +27,59 @@ BASE_DIR = Path(__file__).parent.parent.parent  # backend/
 TEMPLATES_DIR = BASE_DIR / "templates" / "pdf"
 STATIC_DIR = BASE_DIR / "static"
 FONTS_DIR = STATIC_DIR / "fonts"
+
+
+class RestrictedURLFetcher(URLFetcher):
+    def fetch(self, url, headers=None):
+        """Only packaged fonts and explicitly configured HTTPS image hosts are readable."""
+        from urllib.parse import urlparse, unquote
+        import ipaddress
+        import socket
+
+        parsed = urlparse(url)
+        if parsed.scheme == "file":
+            path = Path(
+                unquote(
+                    parsed.path.lstrip("/")
+                    if __import__("os").name == "nt"
+                    else parsed.path
+                )
+            ).resolve()
+            if path.is_relative_to(FONTS_DIR.resolve()):
+                return super().fetch(url, headers)
+            raise ValueError("Local resource is not a packaged font")
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname not in settings.pdf_resource_hosts
+        ):
+            raise ValueError("PDF resource host is not allowed")
+        addresses = socket.getaddrinfo(parsed.hostname, parsed.port or 443)
+        if not addresses or any(
+            not ipaddress.ip_address(a[4][0]).is_global for a in addresses
+        ):
+            raise ValueError("Private network resources are forbidden")
+        import httpx
+
+        with httpx.Client(timeout=10, follow_redirects=False) as client:
+            with client.stream("GET", url) as response:
+                response.raise_for_status()
+                if response.is_redirect:
+                    raise ValueError("PDF resource redirects are forbidden")
+                content = bytearray()
+                for chunk in response.iter_bytes():
+                    content.extend(chunk)
+                    if len(content) > 5_000_000:
+                        raise ValueError("PDF resource exceeds size limit")
+                return URLFetcherResponse(
+                    url,
+                    body=bytes(content),
+                    headers={
+                        "Content-Type": response.headers.get(
+                            "content-type", "application/octet-stream"
+                        )
+                    },
+                )
+
 
 # Regex patterns
 _MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
@@ -62,7 +116,9 @@ def _markdown_to_html(text: str) -> Markup:
             level = len(heading_match.group(1))
             heading_text = str(escape(heading_match.group(2)))
             heading_text = _inline_format(heading_text)
-            html_parts.append(f"<h{level} class=\"pdf-heading\">{heading_text}</h{level}>")
+            html_parts.append(
+                f'<h{level} class="pdf-heading">{heading_text}</h{level}>'
+            )
             continue
 
         # Image-only line: ![alt](src)
@@ -74,9 +130,7 @@ def _markdown_to_html(text: str) -> Markup:
             alt = str(escape(img_match.group(1)))
             src = str(escape(img_match.group(2)))
             html_parts.append(
-                f'<figure class="pdf-figure">'
-                f'<img src="{src}" alt="{alt}">'
-                f"</figure>"
+                f'<figure class="pdf-figure"><img src="{src}" alt="{alt}"></figure>'
             )
             continue
 
@@ -84,7 +138,9 @@ def _markdown_to_html(text: str) -> Markup:
         escaped_line = str(escape(stripped))
         # Handle inline images
         escaped_line = _MD_IMAGE_RE.sub(
-            lambda m: f'</p><figure class="pdf-figure"><img src="{escape(m.group(2))}" alt="{escape(m.group(1))}"></figure><p>',
+            lambda m: (
+                f'</p><figure class="pdf-figure"><img src="{escape(m.group(2))}" alt="{escape(m.group(1))}"></figure><p>'
+            ),
             escaped_line,
         )
         escaped_line = _inline_format(escaped_line)
@@ -120,13 +176,17 @@ class PDFGeneratorService:
             autoescape=True,
         )
         self.jinja_env.filters["markdown_images"] = _markdown_to_html
+        import urllib3
+
         self.minio_client = Minio(
             settings.minio_endpoint,
             access_key=settings.minio_access_key,
             secret_key=settings.minio_secret_key,
             secure=settings.minio_secure,
+            http_client=urllib3.PoolManager(
+                timeout=urllib3.Timeout(connect=1, read=3), retries=False
+            ),
         )
-        self._ensure_bucket()
 
     def _ensure_bucket(self):
         """Create MinIO bucket if it doesn't exist."""
@@ -159,10 +219,13 @@ class PDFGeneratorService:
         css_content = css_path.read_text(encoding="utf-8")
 
         # Fix font paths to be absolute file URIs
-        fonts_uri = FONTS_DIR.as_uri() if hasattr(FONTS_DIR, 'as_uri') else f"file:///{FONTS_DIR}"
+        fonts_uri = (
+            FONTS_DIR.as_uri()
+            if hasattr(FONTS_DIR, "as_uri")
+            else f"file:///{FONTS_DIR}"
+        )
         css_content = css_content.replace(
-            "url('file:///static/fonts/",
-            f"url('{fonts_uri}/"
+            "url('file:///static/fonts/", f"url('{fonts_uri}/"
         )
 
         # Format dates
@@ -172,7 +235,7 @@ class PDFGeneratorService:
         # Render template
         template = self.jinja_env.get_template("report.html")
         html_content = template.render(
-            css=css_content,
+            css=Markup(css_content),
             title_en=title_en,
             title_fa=title_fa or "",
             content_fa=content_fa or "",
@@ -187,6 +250,7 @@ class PDFGeneratorService:
         # Generate PDF
         font_config = FontConfiguration()
         pdf_bytes = HTML(
+            url_fetcher=RestrictedURLFetcher(timeout=10, allow_redirects=False),
             string=html_content,
             base_url=str(STATIC_DIR),
         ).write_pdf(font_config=font_config)
@@ -205,6 +269,7 @@ class PDFGeneratorService:
         Returns:
             Object path in MinIO (e.g. 'pdfs/report-uuid.pdf')
         """
+        self._ensure_bucket()
         object_name = f"pdfs/{filename}"
         data = BytesIO(pdf_bytes)
 
@@ -264,19 +329,40 @@ class PDFGeneratorService:
         """
         try:
             import jdatetime
+
             jdt = jdatetime.datetime.fromgregorian(datetime=dt)
             months = [
-                "", "فروردین", "اردیبهشت", "خرداد",
-                "تیر", "مرداد", "شهریور",
-                "مهر", "آبان", "آذر",
-                "دی", "بهمن", "اسفند",
+                "",
+                "فروردین",
+                "اردیبهشت",
+                "خرداد",
+                "تیر",
+                "مرداد",
+                "شهریور",
+                "مهر",
+                "آبان",
+                "آذر",
+                "دی",
+                "بهمن",
+                "اسفند",
             ]
             return f"{jdt.day} {months[jdt.month]} {jdt.year}"
         except ImportError:
             # Fallback: approximate conversion
             months_fa = [
-                "", "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
-                "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر",
+                "",
+                "ژانویه",
+                "فوریه",
+                "مارس",
+                "آوریل",
+                "مه",
+                "ژوئن",
+                "ژوئیه",
+                "اوت",
+                "سپتامبر",
+                "اکتبر",
+                "نوامبر",
+                "دسامبر",
             ]
             return f"{dt.day} {months_fa[dt.month]} {dt.year}"
 

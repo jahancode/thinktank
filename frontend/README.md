@@ -1,10 +1,10 @@
 # Think Tank Intelligence Platform - Frontend
 
-Modern Persian-optimized Next.js 14 frontend with full RTL support and bilingual content management.
+Persian Next.js 15.5.29 frontend with RTL support and bilingual research content. See [RELEASE-IMPLEMENTATION.md](../RELEASE-IMPLEMENTATION.md) for current validation and remaining release configuration.
 
 ## Tech Stack
 
-- **Framework:** Next.js 14 (App Router)
+- **Framework:** Next.js 15 (App Router), Node 24
 - **Language:** TypeScript
 - **Styling:** Tailwind CSS with RTL plugin
 - **UI Components:** shadcn/ui + Radix UI

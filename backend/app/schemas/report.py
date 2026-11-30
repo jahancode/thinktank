@@ -95,6 +95,8 @@ class ReportListItem(BaseModel):
     # Source info for display
     source: Optional[SourceBrief] = None
     tags: Optional[List[TagBrief]] = None
+    saved_folder: Optional[str] = None
+    saved_notes: Optional[str] = None
 
 
 class ReportListResponse(PaginatedResponse[ReportListItem]):

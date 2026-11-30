@@ -2,7 +2,7 @@
 Source (think tank) endpoints: list, details, preferences.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db_session
@@ -38,8 +38,8 @@ async def get_source(
 @router.get("/{source_id}/reports")
 async def get_source_reports(
     source_id: str,
-    page: int = 1,
-    per_page: int = 20,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db_session),
 ):
     """

@@ -6,6 +6,7 @@ Reads from environment variables with validation.
 from functools import lru_cache
 from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import model_validator
 
 
 class Settings(BaseSettings):
@@ -23,6 +24,13 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     debug: bool = False
     environment: str = "development"
+    frontend_url: str = "http://localhost:3000"
+    trusted_proxy_ips: list[str] = []
+    ai_enabled: bool = False
+    ai_max_output_tokens: int = 8192
+    ai_max_call_usd: float = 2.0
+    stripe_enabled: bool = False
+    pdf_resource_hosts: list[str] = []
 
     # Database
     database_url: str
@@ -110,6 +118,19 @@ class Settings(BaseSettings):
     # Celery
     celery_broker_url: Optional[str] = None
     celery_result_backend: Optional[str] = None
+
+    @model_validator(mode='after')
+    def production_controls(self):
+        if self.ai_max_call_usd < 0 or self.ai_budget_hard_limit_usd < 0 or not 256 <= self.ai_max_output_tokens <= 16384:
+            raise ValueError('AI limits must be nonnegative and output tokens between 256 and 16384')
+        if self.environment == 'production':
+            if self.debug or len(self.jwt_secret_key.strip()) < 32 or self.jwt_secret_key == "your-super-secret-256-bit-key-change-this-in-production":
+                raise ValueError('Production requires DEBUG=false and a strong JWT secret')
+            if not self.frontend_url.startswith('https://') or '*' in self.cors_origins:
+                raise ValueError('Production requires an HTTPS frontend and explicit CORS origins')
+            if self.minio_secret_key == 'minioadmin':
+                raise ValueError('Replace default storage credentials before production')
+        return self
 
     @property
     def celery_broker(self) -> str:

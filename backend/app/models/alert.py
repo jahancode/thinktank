@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 """
 User alert model for keyword monitoring.
 """
@@ -44,7 +46,9 @@ class UserAlert(Base):
 
     # Alert configuration
     keyword: Mapped[str] = mapped_column(String(255), nullable=False)
-    keyword_fa: Mapped[Optional[str]] = mapped_column(String(255))  # Optional Persian translation
+    keyword_fa: Mapped[Optional[str]] = mapped_column(
+        String(255)
+    )  # Optional Persian translation
 
     # Filters
     source_ids: Mapped[Optional[list[UUID]]] = mapped_column(
@@ -59,12 +63,25 @@ class UserAlert(Base):
         ARRAY(String),
         default=["email"],
         nullable=False,
+        server_default=text("ARRAY['email'::character varying]"),
     )
 
     # Status
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    last_triggered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
-    trigger_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+        server_default=text("true"),
+    )
+    last_triggered_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True)
+    )
+    trigger_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
 
     # Metadata
     created_at: Mapped[datetime] = mapped_column(

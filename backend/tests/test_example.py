@@ -34,9 +34,8 @@ async def test_register_user(client: AsyncClient, sample_user_data):
 
     TODO: Implement once auth service is complete
     """
-    # response = await client.post("/api/v1/auth/register", json=sample_user_data)
-    # assert response.status_code == 201
-    pass
+    response = await client.post("/api/v1/auth/register", json=sample_user_data)
+    assert response.status_code == 201
 
 
 # Placeholder for report tests
@@ -47,6 +46,6 @@ async def test_list_reports(client: AsyncClient):
 
     TODO: Implement once report service is complete
     """
-    # response = await client.get("/api/v1/reports")
-    # assert response.status_code == 200
-    pass
+    response = await client.get("/api/v1/reports")
+    assert response.status_code == 200
+    assert response.json()["data"] == []

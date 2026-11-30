@@ -1,12 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  swcMinify: true,
+  distDir: process.env.NEXT_DIST_DIR || ".next",
+  output: "standalone",
 
-  // Image optimization
+  // Publication assets load in the browser. The server needs no remote image access.
   images: {
-    domains: ['localhost', 'minio'],
-    formats: ['image/avif', 'image/webp'],
+    unoptimized: true,
   },
 
   // Experimental features

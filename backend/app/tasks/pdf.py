@@ -9,22 +9,58 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from app.database import AsyncSessionLocal
+import app.database as database
 from app.models.report import Report, ReportStatus
 from app.models.source import Source
-from app.services.pdf_generator import get_pdf_service
 from app.tasks.celery import celery_app
 
 logger = logging.getLogger(__name__)
 
 
 def run_async(coro):
-    """Helper to run async code in sync Celery tasks."""
-    loop = asyncio.new_event_loop()
+    """Helper to run async code in sync Celery tasks.
+
+    Creates a fresh SQLAlchemy engine for the new event loop so that
+    AsyncSessionLocal works correctly outside of the FastAPI process.
+    """
+    import sys
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession as _AS
+    from sqlalchemy.pool import NullPool
+    from app.config import settings
+    import app.database as db_module
+
+    if sys.platform == "win32":
+        loop = asyncio.SelectorEventLoop()
+    else:
+        loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
+
+    db_url = settings.database_url.replace("@localhost:", "@127.0.0.1:")
+
+    worker_engine = create_async_engine(
+        db_url,
+        echo=False,
+        poolclass=NullPool,
+    )
+    worker_session_factory = async_sessionmaker(
+        worker_engine,
+        class_=_AS,
+        expire_on_commit=False,
+        autocommit=False,
+        autoflush=False,
+    )
+
+    original_engine = db_module.engine
+    original_session = db_module.AsyncSessionLocal
+    db_module.engine = worker_engine
+    db_module.AsyncSessionLocal = worker_session_factory
+
     try:
         return loop.run_until_complete(coro)
     finally:
+        loop.run_until_complete(worker_engine.dispose())
+        db_module.engine = original_engine
+        db_module.AsyncSessionLocal = original_session
         loop.close()
 
 
@@ -55,7 +91,7 @@ def generate_pdf_task(self, report_id: str) -> dict:
 
 async def _generate_pdf(report_id: str) -> dict:
     """Internal async function for PDF generation."""
-    async with AsyncSessionLocal() as db:
+    async with database.AsyncSessionLocal() as db:
         # Fetch report with source
         result = await db.execute(
             select(Report).where(Report.id == UUID(report_id))
@@ -76,7 +112,8 @@ async def _generate_pdf(report_id: str) -> dict:
             )
             source_name = source_result.scalar_one_or_none()
 
-        # Generate PDF
+        # Generate PDF (lazy import to avoid WeasyPrint crash on startup)
+        from app.services.pdf_generator import get_pdf_service
         pdf_service = get_pdf_service()
         pdf_bytes = pdf_service.generate_report_pdf(
             title_en=report.title_en,
@@ -122,7 +159,7 @@ def generate_pending_pdfs() -> dict:
 
 async def _generate_pending_pdfs() -> dict:
     """Internal async function for batch PDF generation."""
-    async with AsyncSessionLocal() as db:
+    async with database.AsyncSessionLocal() as db:
         result = await db.execute(
             select(Report)
             .where(Report.status == ReportStatus.TRANSLATED)

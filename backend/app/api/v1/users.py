@@ -2,7 +2,7 @@
 User management endpoints: profile, interests, quotas, history.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db_session
@@ -63,8 +63,8 @@ async def set_user_interests(
 
 @router.get("/me/saved")
 async def get_saved_reports(
-    page: int = 1,
-    per_page: int = 20,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -78,8 +78,8 @@ async def get_saved_reports(
 
 @router.get("/me/history")
 async def get_reading_history(
-    page: int = 1,
-    per_page: int = 20,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
 ):

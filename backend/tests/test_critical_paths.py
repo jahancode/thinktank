@@ -140,18 +140,15 @@ class TestAuth:
     @pytest.mark.asyncio
     async def test_register_user(self, client):
         """Test user registration returns tokens."""
-        with patch("app.services.auth.get_redis", new_callable=AsyncMock) as mock_redis:
-            mock_redis.return_value = AsyncMock()
-            mock_redis.return_value.set = AsyncMock()
 
-            response = await client.post(
-                "/api/v1/auth/register",
-                json={
-                    "email": "newuser@example.com",
-                    "password": "StrongPassword1!",
-                    "full_name": "New User",
-                },
-            )
+        response = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "newuser@example.com",
+                "password": "StrongPassword1!",
+                "full_name": "New User",
+            },
+        )
 
         assert response.status_code == 201
         data = response.json()
@@ -163,29 +160,26 @@ class TestAuth:
     @pytest.mark.asyncio
     async def test_register_duplicate_email(self, client):
         """Test registration with duplicate email fails."""
-        with patch("app.services.auth.get_redis", new_callable=AsyncMock) as mock_redis:
-            mock_redis.return_value = AsyncMock()
-            mock_redis.return_value.set = AsyncMock()
 
-            # Register first user
-            await client.post(
-                "/api/v1/auth/register",
-                json={
-                    "email": "dup@example.com",
-                    "password": "StrongPassword1!",
-                    "full_name": "First User",
-                },
-            )
+        # Register first user
+        await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "dup@example.com",
+                "password": "StrongPassword1!",
+                "full_name": "First User",
+            },
+        )
 
-            # Try duplicate
-            response = await client.post(
-                "/api/v1/auth/register",
-                json={
-                    "email": "dup@example.com",
-                    "password": "StrongPassword1!",
-                    "full_name": "Second User",
-                },
-            )
+        # Try duplicate
+        response = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "dup@example.com",
+                "password": "StrongPassword1!",
+                "full_name": "Second User",
+            },
+        )
 
         assert response.status_code == 400
         assert "already registered" in response.json()["detail"]
@@ -206,14 +200,11 @@ class TestAuth:
         db_session.add(user)
         await db_session.commit()
 
-        with patch("app.services.auth.get_redis", new_callable=AsyncMock) as mock_redis:
-            mock_redis.return_value = AsyncMock()
-            mock_redis.return_value.set = AsyncMock()
 
-            response = await client.post(
-                "/api/v1/auth/login",
-                json={"email": "login@example.com", "password": "TestPass123!"},
-            )
+        response = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "login@example.com", "password": "TestPass123!"},
+        )
 
         assert response.status_code == 200
         data = response.json()
@@ -320,7 +311,7 @@ class TestReportCRUD:
         assert data["meta"]["total"] >= 1
 
     @pytest.mark.asyncio
-    async def test_list_reports_only_translated(self, client, test_report, test_pending_report):
+    async def test_list_reports_includes_processing_queue(self, client, test_report, test_pending_report):
         """Test that only translated reports appear in listing."""
         response = await client.get("/api/v1/reports")
 
@@ -329,7 +320,7 @@ class TestReportCRUD:
         # Should include translated report but not pending
         report_ids = [r["id"] for r in data["data"]]
         assert str(test_report.id) in report_ids
-        assert str(test_pending_report.id) not in report_ids
+        assert str(test_pending_report.id) in report_ids
 
     @pytest.mark.asyncio
     async def test_get_report_detail(self, client, test_report, registered_user, auth_headers):
@@ -465,7 +456,7 @@ class TestCacheService:
 
         service = CacheService()
 
-        with patch.object(service, "_redis", new_callable=AsyncMock) as mock_redis:
+        with patch("app.services.cache.redis_client", new_callable=AsyncMock) as mock_redis:
             mock_redis.set = AsyncMock(return_value=True)
             mock_redis.get = AsyncMock(return_value='{"key": "value"}')
 
@@ -482,7 +473,7 @@ class TestCacheService:
 
         service = CacheService()
 
-        with patch.object(service, "_redis", new_callable=AsyncMock) as mock_redis:
+        with patch("app.services.cache.redis_client", new_callable=AsyncMock) as mock_redis:
             mock_redis.get = AsyncMock(return_value='{"name": "test", "count": 42}')
 
             data = await service.get_json("test:json")
@@ -495,7 +486,7 @@ class TestCacheService:
 
         service = CacheService()
 
-        with patch.object(service, "_redis", None):
+        with patch("app.services.cache.redis_client", None):
             # Should not raise, should return None
             result = await service.get("any:key")
             assert result is None
@@ -588,6 +579,7 @@ class TestQuotas:
         from app.services.quota import check_quota
 
         user = MagicMock()
+        user.quota_reset_at = None
         user.subscription_tier = SubscriptionTier.FREE
         user.reports_viewed_this_month = 5
 
@@ -601,6 +593,7 @@ class TestQuotas:
         from fastapi import HTTPException
 
         user = MagicMock()
+        user.quota_reset_at = None
         user.subscription_tier = SubscriptionTier.FREE
         user.reports_viewed_this_month = 10
 
@@ -614,6 +607,7 @@ class TestQuotas:
         from app.services.quota import check_quota
 
         user = MagicMock()
+        user.quota_reset_at = None
         user.subscription_tier = SubscriptionTier.PRO
         user.reports_viewed_this_month = 99999
 
@@ -680,11 +674,11 @@ class TestReportService:
         from app.services.report import download_pdf
         from fastapi import HTTPException
 
-        # test_report has no pdf_path
-        with pytest.raises(HTTPException) as exc_info:
-            await download_pdf(db_session, str(test_report.id), registered_user.id)
-        assert exc_info.value.status_code == 404
-        assert "PDF not generated" in exc_info.value.detail
+        # PDFs are generated on demand, even without a cached storage path.
+        with patch('app.services.report._generate_pdf_bytes', AsyncMock(return_value=b'%PDF-test')), \
+             patch('app.services.pdf_generator.get_pdf_service', side_effect=RuntimeError('Storage offline')):
+            result = await download_pdf(db_session,str(test_report.id),registered_user.id)
+        assert result['pdf_bytes'] == b'%PDF-test'
 
 
 # ---------------------------------------------------------------------------

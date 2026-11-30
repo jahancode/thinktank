@@ -153,11 +153,13 @@ function MarkdownContent({ text, isRtl }: { text: string; isRtl: boolean }) {
           ),
           img: ({ src, alt }) => (
             <figure className="my-6">
+              {/* eslint-disable-next-line @next/next/no-img-element -- Article figures load directly to avoid proxying third-party images. */}
               <img
                 src={src}
                 alt={alt || ''}
                 className="rounded-lg max-w-full h-auto mx-auto"
                 loading="lazy"
+                referrerPolicy="no-referrer"
               />
               {alt && (
                 <figcaption className="text-center text-sm text-muted-foreground mt-2">

@@ -62,7 +62,7 @@ export function Header({ onMenuClick }: HeaderProps) {
         {/* Right Side Actions */}
         <div className="flex flex-1 items-center justify-end gap-2 sm:gap-4">
           {/* Search Button - Mobile */}
-          <Link href="/search">
+          <Link href="/dashboard/reports?search=true">
             <Button variant="ghost" size="icon" className="md:hidden">
               <Search className="h-5 w-5" />
               <span className="sr-only">جستجو</span>
@@ -70,10 +70,10 @@ export function Header({ onMenuClick }: HeaderProps) {
           </Link>
 
           {/* Notifications */}
-          <Button variant="ghost" size="icon" className="relative">
+          <Link href="/dashboard/notifications"><Button variant="ghost" size="icon" className="relative">
             <Bell className="h-5 w-5" />
             <span className="sr-only">اعلان‌ها</span>
-          </Button>
+          </Button></Link>
 
           {/* Language Toggle */}
           <LanguageToggle />

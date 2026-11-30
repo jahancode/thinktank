@@ -1,49 +1,74 @@
-"""
-Alert service for keyword alert management.
-"""
+"""User-scoped alert persistence with serialized tier quotas."""
 
 from uuid import UUID
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.schemas.alert import AlertCreate, AlertUpdate
-
-
-async def list_user_alerts(db: AsyncSession, user_id: UUID) -> list:
-    """
-    List all alerts for a user.
-    
-    TODO: Implement alert listing
-    """
-    return []
+from sqlalchemy import select, func, delete
+from fastapi import HTTPException
+from app.models.alert import UserAlert
+from app.models.user import User
+from app.services.quota import QUOTA_LIMITS
 
 
-async def create_alert(db: AsyncSession, user_id: UUID, alert_data: AlertCreate) -> dict:
-    """
-    Create a new keyword alert.
-    
-    TODO: Implement alert creation with quota enforcement
-    """
-    return {"message": "Alert created"}
+async def list_user_alerts(db, user_id):
+    return (
+        (
+            await db.execute(
+                select(UserAlert)
+                .where(UserAlert.user_id == user_id)
+                .order_by(UserAlert.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
-async def update_alert(
-    db: AsyncSession,
-    alert_id: str,
-    user_id: UUID,
-    alert_update: AlertUpdate,
-) -> dict:
-    """
-    Update an existing alert.
-    
-    TODO: Implement alert update
-    """
-    return {"message": "Alert updated"}
+async def create_alert(db, user_id, alert_data):
+    user = (
+        await db.execute(select(User).where(User.id == user_id).with_for_update())
+    ).scalar_one()
+    count = (
+        await db.execute(
+            select(func.count())
+            .select_from(UserAlert)
+            .where(UserAlert.user_id == user_id)
+        )
+    ).scalar_one()
+    if count >= QUOTA_LIMITS[user.subscription_tier]["alerts"]:
+        raise HTTPException(429, "Alert limit reached")
+    row = UserAlert(user_id=user_id, **alert_data.model_dump())
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row
 
 
-async def delete_alert(db: AsyncSession, alert_id: str, user_id: UUID) -> None:
-    """
-    Delete an alert.
-    
-    TODO: Implement alert deletion
-    """
-    pass
+async def update_alert(db, alert_id, user_id, alert_update):
+    row = (
+        await db.execute(
+            select(UserAlert).where(
+                UserAlert.id == UUID(str(alert_id)), UserAlert.user_id == user_id
+            )
+        )
+    ).scalar_one_or_none()
+    if not row:
+        raise HTTPException(404, "Alert not found")
+    for k, v in alert_update.model_dump(exclude_unset=True).items():
+        if v is None and k in ("keyword", "notification_channels", "is_active"):
+            raise HTTPException(422, f"{k} cannot be null")
+        setattr(row, k, v)
+    await db.commit()
+    await db.refresh(row)
+    return row
+
+
+async def delete_alert(db, alert_id, user_id):
+    removed = (
+        await db.execute(
+            delete(UserAlert)
+            .where(UserAlert.id == UUID(str(alert_id)), UserAlert.user_id == user_id)
+            .returning(UserAlert.id)
+        )
+    ).scalar_one_or_none()
+    if not removed:
+        raise HTTPException(404, "Alert not found")
+    await db.commit()

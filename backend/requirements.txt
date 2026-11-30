@@ -1,78 +1,31 @@
-# FastAPI and async support
+# Runtime dependencies. requirements.lock.txt records the tested resolution.
 fastapi
 uvicorn[standard]
 python-multipart
-
-# Database
 sqlalchemy[asyncio]
 asyncpg
 alembic
 psycopg2-binary
-
-# Pydantic
 pydantic
 pydantic-settings
 email-validator
-
-# Authentication
-python-jose[cryptography]
-bcrypt>=4.0.0
-python-multipart
-
-# Redis & Caching
-redis==5.0.1
-hiredis==2.3.2
-
-# Celery
-celery[redis]==5.3.6
-
-# Web Scraping
-scrapy==2.12.0
-playwright==1.49.1
-beautifulsoup4==4.12.3
-lxml==5.3.0
-feedparser==6.0.11
-
-# AI Services
-openai>=1.50.0
-anthropic>=0.39.0
-langchain>=0.3.0
-langchain-openai>=0.2.0
-
-# PDF Generation
-weasyprint>=62.0
-jinja2>=3.1.4
-
-# MinIO (S3-compatible storage)
-minio==7.2.3
-
-# Email
-resend==0.7.0
-
-# Telegram
-python-telegram-bot==20.7
-
-# Stripe
-stripe==7.10.0
-
-# Search (optional)
-elasticsearch==8.12.0
-
-# Monitoring
-sentry-sdk[fastapi]==1.40.0
-
-# Utilities
-python-dateutil==2.8.2
-pytz==2024.1
+PyJWT
+bcrypt
+redis
+celery[redis]
 httpx
-aiofiles==23.2.1
-
-# Development
-pytest>=8.0.0
-pytest-asyncio>=0.24.0
-pytest-cov>=5.0.0
-black>=24.10.0
-ruff>=0.8.0
-mypy>=1.13.0
-
-# CORS
+beautifulsoup4
+lxml
+feedparser
+openai
+anthropic
+weasyprint
+jinja2
+fonttools[woff]
+minio
+stripe==7.10.0
+sentry-sdk[fastapi]
+python-dateutil
+pytz
+aiofiles
+jdatetime

@@ -45,6 +45,10 @@ async def lifespan(app: FastAPI):
         print("Application shutdown complete")
 
 
+if settings.sentry_dsn:
+    import sentry_sdk
+    sentry_sdk.init(dsn=settings.sentry_dsn, send_default_pii=False, traces_sample_rate=0.05)
+
 # Create FastAPI application with enhanced OpenAPI/Swagger configuration
 app = FastAPI(
     title=settings.app_name,
@@ -154,23 +158,12 @@ For support, contact: [support@thinktank-platform.com](mailto:support@thinktank-
 )
 
 
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# GZip compression
-app.add_middleware(GZipMiddleware, minimum_size=1000)
-
-# Security headers
-app.add_middleware(SecurityHeadersMiddleware)
-
-# Rate limiting
+# Security and CORS wrap rate limiting, including its 429/503 responses.
 app.add_middleware(RateLimitMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
+    allow_methods=["*"], allow_headers=["*"])
 
 
 # Include API routes
@@ -235,3 +228,21 @@ if __name__ == "__main__":
         reload=settings.debug,
         log_level="debug" if settings.debug else "info",
     )
+
+
+@app.get('/ready', tags=['health'])
+async def readiness():
+    from sqlalchemy import text
+    from app.database import get_db
+    from app.utils.redis_client import get_redis
+    from fastapi import HTTPException
+    try:
+        async with get_db() as db:
+            await db.execute(text('SELECT 1'))
+        redis=await get_redis()
+        if not redis._available:
+            raise RuntimeError('Redis unavailable')
+        await redis.redis.ping()
+    except Exception:
+        raise HTTPException(503,'Dependencies unavailable')
+    return {'status':'ready'}

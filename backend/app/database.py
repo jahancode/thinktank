@@ -20,8 +20,7 @@ from app.config import settings
 engine = create_async_engine(
     settings.database_url,
     echo=settings.debug,
-    pool_size=settings.database_pool_size,
-    max_overflow=settings.database_max_overflow,
+    **({"pool_size": settings.database_pool_size, "max_overflow": settings.database_max_overflow} if settings.environment != "test" else {}),
     pool_pre_ping=True,
     # Use NullPool for testing to avoid connection issues
     poolclass=NullPool if settings.environment == "test" else None,

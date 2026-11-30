@@ -37,6 +37,7 @@ class SearchService:
         per_page: int = 20,
         source_id: Optional[str] = None,
         tag_ids: Optional[list[str]] = None,
+        tag_slug: Optional[str] = None,
         date_from: Optional[str] = None,
         date_to: Optional[str] = None,
     ) -> dict:
@@ -88,6 +89,10 @@ class SearchService:
             search_stmt = search_stmt.where(
                 Report.published_at <= datetime.fromisoformat(date_to)
             )
+
+        if tag_slug:
+            from app.models.tag import ReportTag, Tag
+            search_stmt = search_stmt.join(ReportTag, ReportTag.report_id == Report.id).join(Tag, Tag.id == ReportTag.tag_id).where(Tag.slug == tag_slug)
 
         # Count total
         count_stmt = select(func.count()).select_from(search_stmt.subquery())

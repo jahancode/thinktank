@@ -11,11 +11,29 @@ from app.schemas.user import (
     UserLogin,
     TokenResponse,
     RefreshTokenRequest,
+    ForgotPasswordRequest, ResetPasswordRequest,
 )
 from app.services import auth as auth_service
 
 
 router = APIRouter()
+
+from app.dependencies import get_current_user
+from app.models.user import User
+from pydantic import BaseModel, Field
+
+class VerificationRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=4096)
+
+@router.post('/verification')
+async def request_verification(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db_session)):
+    await auth_service.send_verification(db,user)
+    return {'message':'Verification email sent'}
+
+@router.post('/verify-email')
+async def consume_verification(body: VerificationRequest, db: AsyncSession = Depends(get_db_session)):
+    await auth_service.consume_verification(db,body.token)
+    return {'message':'Email verified'}
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -72,26 +90,25 @@ async def logout(
 
 @router.post("/forgot-password")
 async def forgot_password(
-    email: str,
+    body: ForgotPasswordRequest,
     db: AsyncSession = Depends(get_db_session),
 ):
     """
     Send password reset email.
     """
-    await auth_service.send_password_reset_email(db, email)
+    await auth_service.send_password_reset_email(db, str(body.email))
     return {"message": "If the email exists, a reset link has been sent"}
 
 
 @router.post("/reset-password")
 async def reset_password(
-    token: str,
-    new_password: str,
+    body: ResetPasswordRequest,
     db: AsyncSession = Depends(get_db_session),
 ):
     """
     Reset password using reset token.
     """
-    await auth_service.reset_password(db, token, new_password)
+    await auth_service.reset_password(db, body.token, body.password)
     return {"message": "Password successfully reset"}
 
 

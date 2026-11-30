@@ -121,19 +121,21 @@ class CarnegieParser(BaseCrawler):
             if meta_desc:
                 summary = meta_desc.get("content", "")
 
-        # Content - try to extract from server-rendered HTML
-        # Carnegie's React SSR may provide some content in the initial HTML
+        # Content - pick the largest payload-richtext element
+        # (page has many small ones for sidebars/cards; the article body is the biggest)
         content = None
-        for selector in [
-            "div.payload-richtext",
-            "main section div[class*='richtext']",
-            "article",
-        ]:
-            content_el = soup.select_one(selector)
-            if content_el:
-                content = extract_content(content_el)
-                if content and len(content) > 200:
-                    break
+        richtext_els = soup.select("div.payload-richtext")
+        if richtext_els:
+            best = max(richtext_els, key=lambda el: len(el.get_text(strip=True)))
+            content = extract_content(best)
+
+        if not content or len(content) < 200:
+            for selector in ["article", "main"]:
+                content_el = soup.select_one(selector)
+                if content_el:
+                    content = extract_content(content_el)
+                    if content and len(content) > 200:
+                        break
 
         # If no content extracted, use summary as content
         if not content and summary:
@@ -263,6 +265,8 @@ class CarnegieParser(BaseCrawler):
 
     def _parse_api_doc(self, doc: dict) -> Optional[dict]:
         """Parse a single document from Carnegie's search API response."""
+        if doc.get("doc", {}).get("relationTo") not in ("posts", "publications"):
+            return None
         inner = doc.get("doc", {}).get("value", {})
         if not inner:
             return None
@@ -288,7 +292,7 @@ class CarnegieParser(BaseCrawler):
 
         # Authors
         authors = []
-        for author_obj in (inner.get("mainAuthors") or []):
+        for author_obj in (inner.get("contributors") or inner.get("mainAuthors") or []):
             contributor = (author_obj.get("contributor") if author_obj else None) or {}
             first = contributor.get("firstName", "")
             last = contributor.get("lastName", "")
@@ -297,7 +301,7 @@ class CarnegieParser(BaseCrawler):
                 authors.append(name)
 
         # Date
-        published_at = parse_date(doc.get("createdAt", ""))
+        published_at = None  # Search createdAt is an indexing timestamp, not publication date.
 
         return {
             "url": url,

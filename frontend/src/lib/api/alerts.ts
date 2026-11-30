@@ -9,8 +9,8 @@ import type { AlertResponse, PaginatedResponse, SingleResponse } from '@/types/a
  * Get all alerts for the current user.
  */
 export async function getAlerts(): Promise<PaginatedResponse<AlertResponse>> {
-  const response = await apiClient.get<PaginatedResponse<AlertResponse>>('/alerts');
-  return response.data;
+  const response = await apiClient.get<AlertResponse[]>('/alerts');
+  return { success: true, data: response.data, meta: { page: 1, per_page: response.data.length, total: response.data.length, total_pages: 1 } };
 }
 
 /**
@@ -23,8 +23,8 @@ export async function createAlert(data: {
   tag_ids?: string[];
   notification_channels?: ('email' | 'telegram' | 'push' | 'in_app')[];
 }): Promise<AlertResponse> {
-  const response = await apiClient.post<SingleResponse<AlertResponse>>('/alerts', data);
-  return response.data.data;
+  const response = await apiClient.post<AlertResponse>('/alerts', data);
+  return response.data;
 }
 
 /**
@@ -41,11 +41,11 @@ export async function updateAlert(
     is_active?: boolean;
   }
 ): Promise<AlertResponse> {
-  const response = await apiClient.patch<SingleResponse<AlertResponse>>(
+  const response = await apiClient.patch<AlertResponse>(
     `/alerts/${alertId}`,
     data
   );
-  return response.data.data;
+  return response.data;
 }
 
 /**

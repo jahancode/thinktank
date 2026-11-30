@@ -61,6 +61,8 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive",
         )
+    if payload.get("ver", 0) != user.auth_version:
+        raise HTTPException(status_code=401, detail="Session no longer valid")
 
     return user
 
@@ -144,6 +146,6 @@ async def get_optional_user(
         from app.services.user import get_user_by_id
 
         user = await get_user_by_id(db, user_id)
-        return user if user and user.is_active else None
+        return user if user and user.is_active and payload.get("ver", 0) == user.auth_version else None
     except Exception:
         return None

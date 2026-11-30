@@ -1,7 +1,8 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosError } from 'axios';
 import { toast } from 'sonner';
+import { useAuthStore } from '@/lib/stores/authStore';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const API_VERSION = process.env.NEXT_PUBLIC_API_VERSION || 'v1';
 
 class ApiClient {
@@ -40,7 +41,7 @@ class ApiClient {
         const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
 
         // Handle 401 Unauthorized - token expired
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url?.startsWith('/auth/')) {
           originalRequest._retry = true;
 
           try {
@@ -111,6 +112,7 @@ class ApiClient {
 
   private handleAuthError(): void {
     this.clearTokens();
+    useAuthStore.getState().logout();
     if (typeof window !== 'undefined') {
       window.location.href = '/login';
     }
@@ -120,6 +122,7 @@ class ApiClient {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
+      localStorage.removeItem('auth-storage');
     }
   }
 

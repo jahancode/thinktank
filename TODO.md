@@ -1,5 +1,7 @@
 # Think Tank Platform - Implementation TODO
 
+> Current implementation and release requirements: [RELEASE-IMPLEMENTATION.md](RELEASE-IMPLEMENTATION.md). The historical checklist below is outdated; do not use its completion percentages to assess the current code.
+
 **Project Status:** ~42-45% Complete
 **Last Updated:** 2025-12-27
 **Spec Reference:** [thinktank-platform-spec.md](./thinktank-platform-spec.md)

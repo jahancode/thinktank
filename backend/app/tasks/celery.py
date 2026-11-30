@@ -36,15 +36,12 @@ celery_app.conf.update(
 
 # Beat schedule for periodic tasks
 celery_app.conf.beat_schedule = {
+    "match-alerts": {"task": "app.tasks.notification.match_alerts", "schedule": 300.0},
+    "deliver-emails": {"task": "app.tasks.notification.deliver_pending_emails", "schedule": 60.0},
     # Crawl all sources every 6 hours
     "crawl-all-sources": {
         "task": "app.tasks.crawler.crawl_all_sources",
         "schedule": crontab(minute=0, hour="*/6"),
-    },
-    # Translate pending reports every hour
-    "translate-pending-reports": {
-        "task": "app.tasks.translation.translate_pending_reports",
-        "schedule": crontab(minute=0),
     },
     # Generate PDFs for new reports every 2 hours
     "generate-pending-pdfs": {
@@ -64,7 +61,7 @@ celery_app.conf.beat_schedule = {
     # Reset monthly quotas on 1st of each month
     "reset-monthly-quotas": {
         "task": "app.tasks.maintenance.reset_monthly_quotas",
-        "schedule": crontab(day_of_month=1, hour=0, minute=0),
+        "schedule": crontab(hour=0, minute=0),
     },
     # Cleanup old logs and temp files daily
     "cleanup-old-data": {
@@ -72,3 +69,9 @@ celery_app.conf.beat_schedule = {
         "schedule": crontab(hour=2, minute=0),
     },
 }
+
+if settings.ai_enabled:
+    celery_app.conf.beat_schedule["translate-pending-reports"] = {
+        "task": "app.tasks.translation.translate_pending_reports",
+        "schedule": crontab(minute=0),
+    }

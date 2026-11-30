@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 
 const navigation = [
+  { name: "????????", href: "/dashboard/notifications", icon: Bell },
   { name: 'داشبورد', href: '/dashboard', icon: Home },
   { name: 'گزارش‌ها', href: '/dashboard/reports', icon: FileText },
   { name: 'ذخیره‌شده‌ها', href: '/dashboard/saved', icon: BookmarkIcon },

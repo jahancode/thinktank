@@ -1,3 +1,6 @@
+from sqlalchemy import Index
+from sqlalchemy import text
+
 """
 Report model for think tank publications with translations.
 """
@@ -47,6 +50,9 @@ class Report(Base):
     """Report model for think tank publications."""
 
     __tablename__ = "reports"
+    __table_args__ = (
+        Index("ix_reports_search_vector", "search_vector", postgresql_using="gin"),
+    )
 
     # Primary key
     id: Mapped[UUID] = mapped_column(
@@ -59,7 +65,9 @@ class Report(Base):
     )
 
     # Original content
-    original_url: Mapped[str] = mapped_column(Text, unique=True, nullable=False, index=True)
+    original_url: Mapped[str] = mapped_column(
+        Text, unique=True, nullable=False, index=True
+    )
     title_en: Mapped[str] = mapped_column(Text, nullable=False)
     content_en: Mapped[Optional[str]] = mapped_column(Text)
     summary_en: Mapped[Optional[str]] = mapped_column(Text)
@@ -80,11 +88,21 @@ class Report(Base):
         ),
         default=ContentType.FULL,
         nullable=False,
+        server_default=text("'full'::content_type"),
     )
     article_type: Mapped[str] = mapped_column(
-        String(50), default="article", nullable=False, index=True
+        String(50),
+        default="article",
+        nullable=False,
+        index=True,
+        server_default=text("'article'::character varying"),
     )
-    is_paid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_paid: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        server_default=text("false"),
+    )
     published_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), index=True
     )
@@ -103,26 +121,49 @@ class Report(Base):
         default=ReportStatus.PENDING,
         nullable=False,
         index=True,
+        server_default=text("'pending'::report_status"),
     )
     translation_model: Mapped[Optional[str]] = mapped_column(String(50))
     translation_cost: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 6))
     processing_error: Mapped[Optional[str]] = mapped_column(Text)
-    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    retry_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
 
     # Generated assets
     pdf_path: Mapped[Optional[str]] = mapped_column(Text)
-    pdf_generated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    pdf_generated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True)
+    )
     thumbnail_url: Mapped[Optional[str]] = mapped_column(Text)
 
     # Analytics
     word_count: Mapped[Optional[int]] = mapped_column(Integer)
     read_time_minutes: Mapped[Optional[int]] = mapped_column(Integer)
-    view_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    save_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    share_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    view_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
+    save_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
+    share_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default=text("0"),
+    )
 
     # Relationships
-    source = relationship("Source", lazy="select")
+    source = relationship("Source", lazy="selectin")
 
     # Search optimization (PostgreSQL full-text search)
     search_vector: Mapped[Optional[str]] = mapped_column(TSVECTOR)

@@ -133,6 +133,8 @@ def parse_date(date_str: str, formats: Optional[list[str]] = None) -> Optional[d
         "%d.%m.%Y",            # 15.01.2025
         "%Y-%m-%dT%H:%M:%S",   # 2025-01-15T10:30:00
         "%Y-%m-%dT%H:%M:%SZ",  # 2025-01-15T10:30:00Z
+        "%a, %d %b %Y %H:%M:%S %Z",  # RFC 822: Tue, 24 Feb 2026 17:41:35 GMT
+        "%a, %d %b %Y %H:%M:%S %z",  # RFC 822 with offset
     ]
 
     for fmt in default_formats:

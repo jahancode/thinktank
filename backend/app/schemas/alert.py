@@ -4,27 +4,31 @@ Alert-related Pydantic schemas.
 
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+from uuid import UUID
+from typing import Literal
 
 
 class AlertCreate(BaseModel):
     """Schema for creating an alert."""
 
-    keyword: str
+    keyword: str = Field(min_length=2, max_length=255)
     keyword_fa: Optional[str] = None
-    source_ids: Optional[List[str]] = None
-    tag_ids: Optional[List[str]] = None
-    notification_channels: List[str] = ["email"]
+    source_ids: Optional[List[UUID]] = None
+    tag_ids: Optional[List[UUID]] = None
+    notification_channels: List[Literal["email", "in_app"]] = Field(
+        default_factory=lambda: ["in_app"], min_length=1
+    )
 
 
 class AlertUpdate(BaseModel):
     """Schema for updating an alert."""
 
-    keyword: Optional[str] = None
+    keyword: Optional[str] = Field(None, min_length=2, max_length=255)
     keyword_fa: Optional[str] = None
-    source_ids: Optional[List[str]] = None
-    tag_ids: Optional[List[str]] = None
-    notification_channels: Optional[List[str]] = None
+    source_ids: Optional[List[UUID]] = None
+    tag_ids: Optional[List[UUID]] = None
+    notification_channels: Optional[List[UUID]] = None
     is_active: Optional[bool] = None
 
 
@@ -33,12 +37,12 @@ class AlertResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
-    user_id: str
-    keyword: str
+    id: UUID
+    user_id: UUID
+    keyword: str = Field(min_length=2, max_length=255)
     keyword_fa: Optional[str]
-    source_ids: Optional[List[str]]
-    tag_ids: Optional[List[str]]
+    source_ids: Optional[List[UUID]]
+    tag_ids: Optional[List[UUID]]
     notification_channels: List[str]
     is_active: bool
     trigger_count: int
